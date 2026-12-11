@@ -20,8 +20,15 @@ UAE_SHARE = {"followers": 0.21, "visitors": 0.34}
 # A plausible (invented) lead order for a UAE software / ERP / edtech company; other names follow at random
 LEADERS = {
     "job_function": ["Engineering", "Information Technology", "Business Development", "Operations", "Education", "Sales", "Entrepreneurship"],
-    "industry": ["Software Development", "IT Services and IT Consulting", "Education Administration Programs", "Primary and Secondary Education",
-                 "Financial Services", "Technology, Information and Internet", "Retail"],
+    "industry": [
+        "Software Development",
+        "IT Services and IT Consulting",
+        "Education Administration Programs",
+        "Primary and Secondary Education",
+        "Financial Services",
+        "Technology, Information and Internet",
+        "Retail",
+    ],
     "seniority": ["Senior", "Entry", "Manager", "Director", "Owner", "CXO", "VP"],
     "company_size": ["11-50", "51-200", "2-10", "201-500", "1001-5000", "501-1000"],
 }

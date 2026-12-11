@@ -24,9 +24,11 @@ class Command(BaseCommand):
         end = date.fromisoformat(opts["end"]) if opts["end"] else datetime.now(timezone.utc).date() - timedelta(days=1)
         world = generate.generate(MOCK_DIR / "calibration_demographics.json", MOCK_DIR / "linkedin_world.json", end)
         m = world["members"]
-        self.stdout.write(self.style.SUCCESS(
-            f"Dummy LinkedIn data {world['meta']['dataStart']} → {world['meta']['dataEnd']}: "
-            f"{len(world['posts'])} page posts, {len(world['pageDays'])} page days, "
-            f"{world['followers']['total']} followers, founders {', '.join(f'{x['name']} ({len(x['posts'])} posts)' for x in m)}, "
-            f"{len(world['notifications'])} notifications → {MOCK_DIR / 'linkedin_world.json'}"
-        ))
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Dummy LinkedIn data {world['meta']['dataStart']} → {world['meta']['dataEnd']}: "
+                f"{len(world['posts'])} page posts, {len(world['pageDays'])} page days, "
+                f"{world['followers']['total']} followers, founders {', '.join(f'{x["name"]} ({len(x["posts"])} posts)' for x in m)}, "
+                f"{len(world['notifications'])} notifications → {MOCK_DIR / 'linkedin_world.json'}"
+            )
+        )

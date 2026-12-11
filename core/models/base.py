@@ -10,7 +10,7 @@ class Audited(models.Model):
     created_by / updated_by point at users.id (a real foreign key, not a copied email), so renaming someone or
     changing their email never breaks the history. They are SET_NULL: removing a user keeps the rows they touched.
     NULL means "the system" (a migration, a command, or the very first super admin, who nobody created).
-    Services set them from the signed-in user; see core.services.auth.audit.stamp().
+    Services set them from the signed-in user; see common.audit.stamp().
     """
 
     created_at = models.DateTimeField(auto_now_add=True)

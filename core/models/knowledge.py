@@ -23,8 +23,12 @@ class KnowledgeSource(models.Model):
     company = models.ForeignKey("core.Company", on_delete=models.CASCADE, related_name="knowledge_sources", db_column="company_id")
     # Empty = applies to every account of the company. Otherwise only Claude work for these accounts uses it.
     accounts = models.ManyToManyField(Account, blank=True, related_name="knowledge_sources")
-    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", db_column="created_by")
-    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", db_column="updated_by")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", db_column="created_by"
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", db_column="updated_by"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

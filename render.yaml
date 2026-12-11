@@ -1,6 +1,6 @@
 # Render Blueprint: the Django API (real accounts: sign-up, sign-in, invitations, password reset).
 # In Render: New → Blueprint → pick this repository. Values marked sync: false are typed in Render's dashboard,
-# never committed. See DEPLOY.md.
+# never committed. See docs/DEPLOYMENT.md.
 services:
   - type: web
     name: avaibe-linkedin-demo
@@ -50,7 +50,7 @@ services:
         sync: false
       - key: DEFAULT_FROM_EMAIL # e.g. AVAIBE <no-reply@avaibe.com>; must be an address the mail server may send from
         sync: false
-      # Connecting company pages to LinkedIn's API (DEPLOY.md): the developer app's keys, and the key that encrypts tokens
+      # Connecting company pages to LinkedIn's API (docs/DEPLOYMENT.md): the developer app's keys, and the key that encrypts tokens
       - key: LINKEDIN_CLIENT_ID
         sync: false
       - key: LINKEDIN_CLIENT_SECRET

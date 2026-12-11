@@ -117,7 +117,7 @@ class World:
     def decay(self, days: int = 60) -> list[float]:
         tail = 1 - sum(DECAY_HEAD)
         n = days - len(DECAY_HEAD)
-        weights = [0.93 ** i for i in range(n)]
+        weights = [0.93**i for i in range(n)]
         s = sum(weights)
         return DECAY_HEAD + [tail * w / s for w in weights]
 
@@ -193,7 +193,9 @@ class World:
         # Impressions: lognormal around a format/topic/trend-adjusted median, then calibrated so the
         # last 90 days have a median close to the real page's 148
         for p in posts:
-            p["raw"] = self.lognorm(1.0, 0.56) * FORMAT_REACH[p["fmt"]] * p["topic"]["lift"] * self.trend(p["date"]) * (0.9 + 0.1 * self.season(p["date"]))
+            p["raw"] = (
+                self.lognorm(1.0, 0.56) * FORMAT_REACH[p["fmt"]] * p["topic"]["lift"] * self.trend(p["date"]) * (0.9 + 0.1 * self.season(p["date"]))
+            )
         recent = sorted(p["raw"] for p in posts if (self.end - p["date"]).days < 90)
         scale = 148 / recent[len(recent) // 2]
 
@@ -241,8 +243,12 @@ class World:
                 views = max(1, round(imp * 0.35 * self.lognorm(1, 0.4)))
                 viewers = max(1, round(views * rng.uniform(0.72, 0.9)))
                 watched = round(views * self.lognorm(14_000, 0.4))
-                post["video"] = {"VIDEO_VIEW": views, "VIEWER": viewers, "TIME_WATCHED": watched,
-                                 "TIME_WATCHED_FOR_VIDEO_VIEWS": round(watched * rng.uniform(0.85, 0.95))}
+                post["video"] = {
+                    "VIDEO_VIEW": views,
+                    "VIEWER": viewers,
+                    "TIME_WATCHED": watched,
+                    "TIME_WATCHED_FOR_VIDEO_VIEWS": round(watched * rng.uniform(0.85, 0.95)),
+                }
             out.append(post)
         return out
 
@@ -280,9 +286,18 @@ class World:
             t = post["publishedAt"] + round(rng.expovariate(1 / (5 * 3_600_000)))
             reply_to = rng.choice(out) if out and rng.random() < 0.2 else None
             if reply_to:
-                out.append({"id": str(self.li_id(t)), "actor": org, "agent": admin, "time": t,
-                            "text": rng.choice(["Thank you! 🙏", "Glad you found it useful.", "Thanks for sharing your view!", "Happy to help, send us a message."]),
-                            "parent": reply_to["id"]})
+                out.append(
+                    {
+                        "id": str(self.li_id(t)),
+                        "actor": org,
+                        "agent": admin,
+                        "time": t,
+                        "text": rng.choice(
+                            ["Thank you! 🙏", "Glad you found it useful.", "Thanks for sharing your view!", "Happy to help, send us a message."]
+                        ),
+                        "parent": reply_to["id"],
+                    }
+                )
             else:
                 actor = rng.choice(employees) if rng.random() < 0.3 else rng.choice(audience)
                 out.append({"id": str(self.li_id(t)), "actor": actor, "time": t, "text": rng.choice(bank), "parent": None})
@@ -309,18 +324,30 @@ class World:
             overview = max(0, views - self.poisson(0.3))
             gain = self.poisson(5.3 * (0.75 + 0.3 * (d - self.start).days / 364) * (0.6 if weekend else 1.0) * self.season(d) + imp / 450)
             buttons = self.poisson(views * 0.05)
-            days.append({
-                "start": k,
-                "share": {
-                    "clickCount": clicks, "commentCount": comments, "likeCount": likes, "shareCount": shares,
-                    "impressionCount": imp, "uniqueImpressionsCounts": round(imp * rng.uniform(0.33, 0.43)),
-                    "engagement": (clicks + likes + comments + shares) / imp if imp else 0,
-                },
-                "views": {"all": views, "allUnique": uviews, "desktop": desktop, "mobile": views - desktop,
-                          "overview": overview, "overviewUnique": min(uviews, overview)},
-                "buttons": buttons,
-                "followerGain": {"organic": gain, "paid": 0},
-            })
+            days.append(
+                {
+                    "start": k,
+                    "share": {
+                        "clickCount": clicks,
+                        "commentCount": comments,
+                        "likeCount": likes,
+                        "shareCount": shares,
+                        "impressionCount": imp,
+                        "uniqueImpressionsCounts": round(imp * rng.uniform(0.33, 0.43)),
+                        "engagement": (clicks + likes + comments + shares) / imp if imp else 0,
+                    },
+                    "views": {
+                        "all": views,
+                        "allUnique": uviews,
+                        "desktop": desktop,
+                        "mobile": views - desktop,
+                        "overview": overview,
+                        "overviewUnique": min(uviews, overview),
+                    },
+                    "buttons": buttons,
+                    "followerGain": {"organic": gain, "paid": 0},
+                }
+            )
             d += timedelta(days=1)
         return days
 
@@ -354,7 +381,9 @@ class World:
             "byFunction": facet(self.scaled(R["followers/job_function"]["rows"], R["followers/job_function"]["total"], total), S.function_id),
             "bySeniority": facet(self.scaled(R["followers/seniority"]["rows"], R["followers/seniority"]["total"], total), S.seniority_id),
             "byIndustry": [(S.industry_id(n), c) for n, c in inds],
-            "byStaffCountRange": facet(self.scaled(R["followers/company_size"]["rows"], R["followers/company_size"]["total"], total), S.STAFF_RANGES.get),
+            "byStaffCountRange": facet(
+                self.scaled(R["followers/company_size"]["rows"], R["followers/company_size"]["total"], total), S.STAFF_RANGES.get
+            ),
         }
 
     def visitors(self, total_views: int) -> dict:
@@ -416,19 +445,29 @@ class World:
                     is_ugc = fmt in ("video", "document", "poll")
                     post = {
                         "id": f"urn:li:{'ugcPost' if is_ugc else 'share'}:{self.li_id(ms)}",
-                        "author": urn, "format": fmt, "topic": topic["name"], "publishedAt": ms,
-                        "commentary": little, "content": self.content(fmt, topic, poll), "metrics": m,
+                        "author": urn,
+                        "format": fmt,
+                        "topic": topic["name"],
+                        "publishedAt": ms,
+                        "commentary": little,
+                        "content": self.content(fmt, topic, poll),
+                        "metrics": m,
                     }
                     fr = self.decay(30)
                     d0 = pub.astimezone(timezone.utc).date()
                     post["daily"] = {}
                     for k in ("IMPRESSION", "REACTION", "COMMENT", "RESHARE", "POST_SAVE", "POST_SEND"):
                         vals = self.spread(m[k], fr)
-                        post["daily"][k] = [[_day_start_ms(d0 + timedelta(days=i)), v] for i, v in enumerate(vals)
-                                            if v and d0 + timedelta(days=i) <= self.end]
+                        post["daily"][k] = [
+                            [_day_start_ms(d0 + timedelta(days=i)), v] for i, v in enumerate(vals) if v and d0 + timedelta(days=i) <= self.end
+                        ]
                     if fmt == "video":
                         plays = max(1, round(imp * 0.3 * self.lognorm(1, 0.4)))
-                        post["video"] = {"VIDEO_PLAY": plays, "VIDEO_VIEWER": round(plays * 0.8), "VIDEO_WATCH_TIME": round(plays * self.lognorm(12_000, 0.4))}
+                        post["video"] = {
+                            "VIDEO_PLAY": plays,
+                            "VIDEO_VIEWER": round(plays * 0.8),
+                            "VIDEO_WATCH_TIME": round(plays * self.lognorm(12_000, 0.4)),
+                        }
                     posts.append(post)
             d += timedelta(days=1)
 
@@ -505,10 +544,20 @@ class World:
                 "followersAYearAgo": followers_now - gains,
             },
             "organization": {
-                "id": org_id, "urn": org, "localizedName": C.COMPANY, "vanityName": "demo-tech-solutions",
-                "localizedWebsite": "https://www.example-demo.com", "primaryOrganizationType": "NONE",
-                "locations": [{"address": {"country": "AE", "city": "Dubai", "geographicArea": "Dubai"}, "locationType": "HEADQUARTERS",
-                               "geoLocation": f"urn:li:geo:{S.geo_id('Dubai, United Arab Emirates')}", "staffCountRange": "SIZE_11_TO_50"}],
+                "id": org_id,
+                "urn": org,
+                "localizedName": C.COMPANY,
+                "vanityName": "demo-tech-solutions",
+                "localizedWebsite": "https://www.example-demo.com",
+                "primaryOrganizationType": "NONE",
+                "locations": [
+                    {
+                        "address": {"country": "AE", "city": "Dubai", "geographicArea": "Dubai"},
+                        "locationType": "HEADQUARTERS",
+                        "geoLocation": f"urn:li:geo:{S.geo_id('Dubai, United Arab Emirates')}",
+                        "staffCountRange": "SIZE_11_TO_50",
+                    }
+                ],
                 "admin": admin,
             },
             "posts": posts,

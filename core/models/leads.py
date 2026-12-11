@@ -2,7 +2,7 @@
 
 from django.db import models
 
-from core.constants.leads import LEAD_SOURCES, LEAD_STAGES
+from common.constants.leads import LEAD_SOURCES, LEAD_STAGES
 from core.models.accounts import Account
 from core.models.posts import Post
 
@@ -10,7 +10,6 @@ from core.models.posts import Post
 class Lead(models.Model):
     """An enquiry or business conversation, recorded by the team (LinkedIn's API doesn't provide these).
     Business facts only: no personal names or contact details are stored."""
-
 
     account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="leads")
     received_on = models.DateField()

@@ -3,11 +3,11 @@
 from django.conf import settings
 from django.db import models
 
-from core.constants.accounts import ACCOUNT_KINDS
+from common.constants.accounts import ACCOUNT_KINDS
 
 
 class Account(models.Model):
-    """A LinkedIn page the company tracks. The app works with company pages only (core.constants.accounts.SHOWN_KINDS);
+    """A LinkedIn page the company tracks. The app works with company pages only (common.constants.accounts.SHOWN_KINDS);
     founder and personal profiles made earlier are kept in the table but hidden everywhere."""
 
     name = models.CharField(max_length=200)
@@ -30,8 +30,6 @@ class Account(models.Model):
         return f"{self.name}{' (test)' if self.is_test else ''}"
 
 
-
-
 class PageAudience(models.Model):
     """Page-level follower or visitor demographics on a given date."""
 
@@ -46,9 +44,7 @@ class PageAudience(models.Model):
 
     class Meta:
         db_table = "page_audience"
-        constraints = [
-            models.UniqueConstraint(fields=["account", "as_of", "audience", "dimension", "value"], name="uniq_page_audience")
-        ]
+        constraints = [models.UniqueConstraint(fields=["account", "as_of", "audience", "dimension", "value"], name="uniq_page_audience")]
 
 
 class PageDaily(models.Model):
@@ -77,10 +73,6 @@ class PageDaily(models.Model):
         ordering = ["date"]
 
 
-
-
-
-
 class AccountDoc(models.Model):
     """A small shared document per account, e.g. the brand page checklist or the competitor list.
     One row per (account, kind); the JSON is validated per kind in views/docs.py."""
@@ -88,7 +80,9 @@ class AccountDoc(models.Model):
     account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="docs")
     kind = models.CharField(max_length=40)
     data = models.JSONField(default=dict, blank=True)
-    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", db_column="updated_by")
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", db_column="updated_by"
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

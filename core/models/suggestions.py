@@ -8,18 +8,20 @@ from core.models.accounts import Account
 
 class SuggestionDecision(models.Model):
     """The team's current decision on one suggestion or Claude idea, shared by everyone on the account. It decides what
-    the Suggestions page shows; old rows are removed so a suggestion can come back (core/services/suggestion_decisions.py).
+    the Suggestions page shows; old rows are removed so a suggestion can come back (apps/recommendations/services/decisions.py).
 
     key: "rule:<suggestion id>" for data-driven suggestions, "ai:<run id>:<index>" for Claude ideas,
     "trend:<run id>:<index>" for brand trend ideas.
-    status: one of core.constants.suggestions.DECISION_STATUSES ("later" is snoozed until `until`).
+    status: one of common.constants.suggestions.DECISION_STATUSES ("later" is snoozed until `until`).
     """
 
     account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="suggestion_decisions")
     key = models.CharField(max_length=120)
     status = models.CharField(max_length=20)
     until = models.DateTimeField(null=True, blank=True)
-    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", db_column="decided_by")
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", db_column="decided_by"
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -37,7 +39,7 @@ class SuggestionRecord(models.Model):
 
     before: the page's numbers for the MEASURE_DAYS before the decision (posts, median impressions and engagement
     rate, new followers, page views); the numbers after are worked out when read. verdict: the team's judgement,
-    one of core.constants.suggestions.VERDICTS.
+    one of common.constants.suggestions.VERDICTS.
     """
 
     account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="suggestion_records")
@@ -46,11 +48,15 @@ class SuggestionRecord(models.Model):
     area = models.CharField(max_length=30, blank=True, default="")
     status = models.CharField(max_length=20)
     decided_at = models.DateTimeField()
-    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", db_column="decided_by")
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", db_column="decided_by"
+    )
     before = models.JSONField(default=dict, blank=True)
     verdict = models.CharField(max_length=20, null=True, blank=True)
     note = models.CharField(max_length=500, blank=True, default="")
-    verdict_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", db_column="verdict_by")
+    verdict_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", db_column="verdict_by"
+    )
     verdict_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:

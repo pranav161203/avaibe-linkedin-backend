@@ -1,5 +1,5 @@
 """A company page's connection to LinkedIn's Community Management API: its tokens (encrypted) and the state of its data
-sync (core/services/linkedin_connection.py)."""
+sync (apps/linkedin_connect/services/connection.py)."""
 
 import django.db.models.deletion
 from django.conf import settings

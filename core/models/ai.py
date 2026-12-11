@@ -20,7 +20,9 @@ class AIRun(models.Model):
     cost_usd = models.DecimalField(max_digits=10, decimal_places=4, default=0)
     result = models.JSONField(null=True, blank=True)
     error = models.TextField(null=True, blank=True)
-    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", db_column="created_by")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", db_column="created_by"
+    )
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:

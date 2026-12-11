@@ -2,7 +2,7 @@
 
 from django.db import models
 
-from core.constants.posts import CHECKPOINT_HOURS, FORMATS, GOALS
+from common.constants.posts import CHECKPOINT_HOURS, FORMATS, GOALS
 from core.models.accounts import Account
 
 
@@ -45,6 +45,7 @@ class Post(models.Model):
         if not self.ref:
             self.ref = next_post_ref()
         super().save(*args, **kwargs)
+
 
 class Snapshot(models.Model):
     """Performance of one post at one checkpoint. Metrics are nullable: "not recorded" is not zero."""
@@ -90,8 +91,6 @@ class PostAudience(models.Model):
     class Meta:
         db_table = "post_audience"
         constraints = [models.UniqueConstraint(fields=["post", "dimension", "value"], name="uniq_post_audience")]
-
-
 
 
 # ---- Post IDs: one readable ID per post (P-0042), from the first draft to its numbers in Data.

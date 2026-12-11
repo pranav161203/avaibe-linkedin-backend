@@ -104,7 +104,7 @@ def guard(request):
 def paging(items: list, request, extra: dict | None = None) -> dict:
     start = int(request.GET.get("start", 0))
     count = min(int(request.GET.get("count", 10)), 100)
-    page = items[start:start + count]
+    page = items[start : start + count]
     links = []
     if start + count < len(items):
         links.append({"href": f"{request.path}?start={start + count}&count={count}", "type": "application/json", "rel": "next"})
@@ -143,8 +143,15 @@ def access_token(request):
         pass
     elif not (f.get("grant_type") == "refresh_token" and f.get("refresh_token") == "mock-refresh-page-admin"):
         return JsonResponse({"error": "invalid_grant", "error_description": "The code or refresh token is invalid"}, status=400)
-    return JsonResponse({"access_token": "mock-page-admin", "expires_in": 5_184_000, "refresh_token": "mock-refresh-page-admin",
-                         "refresh_token_expires_in": 31_536_000, "scope": "r_organization_social,rw_organization_admin,w_organization_social"})
+    return JsonResponse(
+        {
+            "access_token": "mock-page-admin",
+            "expires_in": 5_184_000,
+            "refresh_token": "mock-refresh-page-admin",
+            "refresh_token_expires_in": 31_536_000,
+            "scope": "r_organization_social,rw_organization_admin,w_organization_social",
+        }
+    )
 
 
 @csrf_exempt
@@ -156,9 +163,16 @@ def introspect_token(request):
     now = int(datetime.now(timezone.utc).timestamp())
     if not known:
         return JsonResponse({"active": False, "status": "revoked"})
-    return JsonResponse({"active": True, "status": "active", "client_id": f["client_id"], "auth_type": "3L",
-                         "scope": "r_organization_social,rw_organization_admin,w_organization_social",
-                         "expires_at": now + (31_536_000 if "refresh" in f["token"] else 5_184_000)})
+    return JsonResponse(
+        {
+            "active": True,
+            "status": "active",
+            "client_id": f["client_id"],
+            "auth_type": "3L",
+            "scope": "r_organization_social,rw_organization_admin,w_organization_social",
+            "expires_at": now + (31_536_000 if "refresh" in f["token"] else 5_184_000),
+        }
+    )
 
 
 def organization_acls(request):
@@ -170,12 +184,14 @@ def organization_acls(request):
         return error(400, "INVALID_PARAM", "Unsupported finder")
     els = []
     if caller["role"] == "admin":
-        els.append({"roleAssignee": "urn:li:person:mockadmin", "state": "APPROVED", "role": "ADMINISTRATOR",
-                    "organization": world()["organization"]["urn"]})
+        els.append(
+            {"roleAssignee": "urn:li:person:mockadmin", "state": "APPROVED", "role": "ADMINISTRATOR", "organization": world()["organization"]["urn"]}
+        )
     return JsonResponse(paging(els, request))
 
 
 # ---------------------------------------------------------------- organization statistics
+
 
 def _stats(totals: dict, with_unique: bool) -> dict:
     s = {k: totals[k] for k in ("clickCount", "commentCount", "engagement", "impressionCount", "likeCount", "shareCount")}
@@ -214,7 +230,14 @@ def share_statistics(request):
         days = [d for d in w["pageDays"] if ti["start"] <= d["start"] < ti["end"] and d["start"] >= window_start]
         if ti["granularity"] == "MONTH":
             days = _by_month(days)
-        els = [{"timeRange": {"start": d["start"], "end": d.get("end", d["start"] + DAY)}, "totalShareStatistics": d["share"], "organizationalEntity": org} for d in days]
+        els = [
+            {
+                "timeRange": {"start": d["start"], "end": d.get("end", d["start"] + DAY)},
+                "totalShareStatistics": d["share"],
+                "organizationalEntity": org,
+            }
+            for d in days
+        ]
         return JsonResponse({"paging": {"count": 10, "start": 0}, "elements": els})
 
     posts = [p for p in w["posts"] if p["publishedAt"] >= window_start]
@@ -251,9 +274,14 @@ def follower_statistics(request):
     if ti:
         lo, hi = now_ms(w) - 365 * DAY, now_ms(w) - 2 * DAY  # 12 months ago … 2 days ago
         days = [d for d in w["pageDays"] if ti["start"] <= d["start"] < ti["end"] and lo <= d["start"] < hi]
-        els = [{"timeRange": {"start": d["start"], "end": d["start"] + DAY},
+        els = [
+            {
+                "timeRange": {"start": d["start"], "end": d["start"] + DAY},
                 "followerGains": {"organicFollowerGain": d["followerGain"]["organic"], "paidFollowerGain": d["followerGain"]["paid"]},
-                "organizationalEntity": org} for d in days]
+                "organizationalEntity": org,
+            }
+            for d in days
+        ]
         return JsonResponse({"paging": {"count": 10, "start": 0}, "elements": els})
     f = w["followers"]
 
@@ -273,9 +301,23 @@ def follower_statistics(request):
     return JsonResponse({"paging": {"count": 10, "start": 0}, "elements": [el]})
 
 
-VIEW_KEYS = ["allDesktopPageViews", "allMobilePageViews", "allPageViews", "careersPageViews", "desktopCareersPageViews",
-             "desktopJobsPageViews", "desktopLifeAtPageViews", "desktopOverviewPageViews", "jobsPageViews", "lifeAtPageViews",
-             "mobileCareersPageViews", "mobileJobsPageViews", "mobileLifeAtPageViews", "mobileOverviewPageViews", "overviewPageViews"]
+VIEW_KEYS = [
+    "allDesktopPageViews",
+    "allMobilePageViews",
+    "allPageViews",
+    "careersPageViews",
+    "desktopCareersPageViews",
+    "desktopJobsPageViews",
+    "desktopLifeAtPageViews",
+    "desktopOverviewPageViews",
+    "jobsPageViews",
+    "lifeAtPageViews",
+    "mobileCareersPageViews",
+    "mobileJobsPageViews",
+    "mobileLifeAtPageViews",
+    "mobileOverviewPageViews",
+    "overviewPageViews",
+]
 
 
 def _views(total: int, desktop_share: float = 0.62) -> dict:
@@ -302,16 +344,22 @@ def page_statistics(request):
         for d in w["pageDays"]:
             if ti["start"] <= d["start"] < ti["end"]:
                 v = d["views"]
-                els.append({"organization": org, "timeRange": {"start": d["start"], "end": d["start"] + DAY}, "totalPageStatistics": {
-                    "clicks": clicks,
-                    "views": {
-                        "careersPageViews": {"uniquePageViews": 0, "pageViews": 0},
-                        "overviewPageViews": {"uniquePageViews": v["overviewUnique"], "pageViews": v["overview"]},
-                        "allDesktopPageViews": {"pageViews": v["desktop"]},
-                        "allMobilePageViews": {"pageViews": v["mobile"]},
-                        "allPageViews": {"uniquePageViews": v["allUnique"], "pageViews": v["all"]},
-                    },
-                }})
+                els.append(
+                    {
+                        "organization": org,
+                        "timeRange": {"start": d["start"], "end": d["start"] + DAY},
+                        "totalPageStatistics": {
+                            "clicks": clicks,
+                            "views": {
+                                "careersPageViews": {"uniquePageViews": 0, "pageViews": 0},
+                                "overviewPageViews": {"uniquePageViews": v["overviewUnique"], "pageViews": v["overview"]},
+                                "allDesktopPageViews": {"pageViews": v["desktop"]},
+                                "allMobilePageViews": {"pageViews": v["mobile"]},
+                                "allPageViews": {"uniquePageViews": v["allUnique"], "pageViews": v["all"]},
+                            },
+                        },
+                    }
+                )
         return JsonResponse({"paging": {"count": 10, "start": 0}, "elements": els})
     vis = w["visitors"]
 
@@ -322,7 +370,9 @@ def page_statistics(request):
         "organization": org,
         "pageStatisticsByGeoCountry": facet(vis["byGeoCountry"], "geo", lambda k: f"urn:li:geo:{k}"),
         "pageStatisticsByFunction": facet(vis["byFunction"], "function", lambda k: f"urn:li:function:{k}"),
-        "pageStatisticsByIndustryV2": [{"industryV2": f"urn:li:industry:{k}", "pageStatistics": {"views": {"allPageViews": {"pageViews": c}}}} for k, c in vis["byIndustryV2"]],
+        "pageStatisticsByIndustryV2": [
+            {"industryV2": f"urn:li:industry:{k}", "pageStatistics": {"views": {"allPageViews": {"pageViews": c}}}} for k, c in vis["byIndustryV2"]
+        ],
         "pageStatisticsByGeo": facet(vis["byGeo"], "geo", lambda k: f"urn:li:geo:{k}"),
         "pageStatisticsBySeniority": facet(vis["bySeniority"], "seniority", lambda k: f"urn:li:seniority:{k}"),
         "pageStatisticsByStaffCountRange": facet(vis["byStaffCountRange"], "staffCountRange", lambda k: k),
@@ -375,6 +425,7 @@ def organizations_lookup(request):
 
 # ---------------------------------------------------------------- posts
 
+
 def _post_out(p: dict) -> dict:
     out = {
         "lifecycleState": "PUBLISHED",
@@ -393,7 +444,9 @@ def _post_out(p: dict) -> dict:
         out["content"] = p["content"]
     # About 1 in 12 page posts is a targeted organic post (e.g. UAE decision-makers only); stable per post
     if p.get("activity") and zlib.crc32(p["id"].encode()) % 12 == 0:
-        out["distribution"]["targetEntities"] = [{"geoLocations": ["urn:li:geo:104305776"], "seniorities": ["urn:li:seniority:6", "urn:li:seniority:8", "urn:li:seniority:10"]}]
+        out["distribution"]["targetEntities"] = [
+            {"geoLocations": ["urn:li:geo:104305776"], "seniorities": ["urn:li:seniority:6", "urn:li:seniority:8", "urn:li:seniority:10"]}
+        ]
     return out
 
 
@@ -461,9 +514,15 @@ def images(request):
     if request.method != "POST" or request.GET.get("action") != "initializeUpload":
         return error(400, "INVALID_PARAM", "Unsupported action")
     n = len(_created) + 1
-    return JsonResponse({"value": {"uploadUrlExpiresAt": now_ms(world()) + 86_400_000,
-                                   "uploadUrl": request.build_absolute_uri(f"/mock-linkedin/_upload/{n}"),
-                                   "image": f"urn:li:image:MOCK{n}"}})
+    return JsonResponse(
+        {
+            "value": {
+                "uploadUrlExpiresAt": now_ms(world()) + 86_400_000,
+                "uploadUrl": request.build_absolute_uri(f"/mock-linkedin/_upload/{n}"),
+                "image": f"urn:li:image:MOCK{n}",
+            }
+        }
+    )
 
 
 @csrf_exempt
@@ -473,6 +532,7 @@ def upload(request, n: str):
 
 
 # ---------------------------------------------------------------- comments, reactions, social metadata
+
 
 def _comment_out(p: dict, c: dict) -> dict:
     out = {
@@ -501,7 +561,7 @@ def comments(request, urn: str):
     if caller["role"] != "admin":
         return error(403, "ACCESS_DENIED", "Not enough permissions to access comments (requires r_member_social_feed for member posts)")
     if urn.startswith("urn:li:comment:"):
-        inner = urn[len("urn:li:comment:("):-1]
+        inner = urn[len("urn:li:comment:(") : -1]
         activity, _, cid = inner.rpartition(",")
         p = w["_activity"].get(activity)
         items = [c for c in (p["comments"] if p else []) if c.get("parent") == cid]
@@ -526,8 +586,16 @@ def reactions(request, entity: str):
         return error(404, "NOT_FOUND", f"{urn} not found")
     sort = (parse_obj(request.GET.get("sort", "(value:REVERSE_CHRONOLOGICAL)")) or {}).get("value", "REVERSE_CHRONOLOGICAL")
     rs = sorted(p["reactions"], key=lambda r: r[2], reverse=sort != "CHRONOLOGICAL")
-    els = [{"id": f"urn:li:reaction:({a},{p['activity']})", "lastModified": {"actor": a, "time": t}, "reactionType": typ,
-            "created": {"actor": a, "time": t}, "root": p["activity"]} for a, typ, t in rs]
+    els = [
+        {
+            "id": f"urn:li:reaction:({a},{p['activity']})",
+            "lastModified": {"actor": a, "time": t},
+            "reactionType": typ,
+            "created": {"actor": a, "time": t},
+            "root": p["activity"],
+        }
+        for a, typ, t in rs
+    ]
     return JsonResponse(paging(els, request, {"total": len(els)}))
 
 
@@ -536,8 +604,12 @@ def _metadata(p: dict) -> dict:
     for _, typ, _ in p.get("reactions", []):
         summ.setdefault(typ, {"reactionType": typ, "count": 0})["count"] += 1
     top = sum(1 for c in p.get("comments", []) if not c.get("parent"))
-    return {"reactionSummaries": summ, "commentsState": "OPEN",
-            "commentSummary": {"count": len(p.get("comments", [])), "topLevelCount": top}, "entity": p["activity"]}
+    return {
+        "reactionSummaries": summ,
+        "commentsState": "OPEN",
+        "commentSummary": {"count": len(p.get("comments", [])), "topLevelCount": top},
+        "entity": p["activity"],
+    }
 
 
 def social_metadata(request, urn: str | None = None):
@@ -562,13 +634,14 @@ def social_metadata(request, urn: str | None = None):
 
 # ---------------------------------------------------------------- video analytics (company page videos)
 
+
 def _spread_daily(total: int, start_ms: int, end_ms: int, published: int) -> list[tuple[int, int]]:
     """A post's lifetime total split over the days after publishing, with the same decay the generator uses."""
     from dev_tools.mock_linkedin.generate import DECAY_HEAD, World
 
     tail = 1 - sum(DECAY_HEAD)
-    norm = sum(0.93 ** j for j in range(53))
-    weights = DECAY_HEAD + [tail * (0.93 ** i) / norm for i in range(53)]
+    norm = sum(0.93**j for j in range(53))
+    weights = DECAY_HEAD + [tail * (0.93**i) / norm for i in range(53)]
     vals = World.spread(total, weights)
     d0 = published - published % DAY
     return [(d0 + i * DAY, v) for i, v in enumerate(vals) if v and start_ms <= d0 + i * DAY < end_ms]
@@ -600,8 +673,10 @@ def video_analytics(request):
     else:
         lo = int(tr["start"]) if tr else p["publishedAt"] - DAY
         hi = int(tr["end"]) if tr else now_ms(w)
-        els = [{"entity": urn, "statisticsType": typ, "timeRange": {"end": d + DAY, "start": d}, "value": v}
-               for d, v in _spread_daily(total, lo, hi, p["publishedAt"])]
+        els = [
+            {"entity": urn, "statisticsType": typ, "timeRange": {"end": d + DAY, "start": d}, "value": v}
+            for d, v in _spread_daily(total, lo, hi, p["publishedAt"])
+        ]
     return JsonResponse({"elements": els, "paging": {"count": 10, "links": [], "start": 0, "total": len(els)}})
 
 
@@ -661,7 +736,11 @@ def member_post_analytics(request):
     els = []
     if agg == "TOTAL":
         if dr:  # total of the daily numbers inside the range (only metrics with a daily breakdown can be split)
-            total = sum(v for p in posts_ for ms, v in p["daily"].get(metric, []) if in_range(ms)) if metric not in NO_DAILY else sum(p["metrics"][metric] for p in posts_ if in_range(p["publishedAt"]))
+            total = (
+                sum(v for p in posts_ for ms, v in p["daily"].get(metric, []) if in_range(ms))
+                if metric not in NO_DAILY
+                else sum(p["metrics"][metric] for p in posts_ if in_range(p["publishedAt"]))
+            )
         else:
             total = sum(p["metrics"][metric] for p in posts_)
         el = {"count": total, "metricType": metric}
@@ -701,8 +780,12 @@ def member_video_analytics(request):
     metric = request.GET.get("queryType", "VIDEO_PLAY")
     if "video" not in p:
         return JsonResponse({"elements": [], "paging": {"count": 10, "start": 0, "links": []}})
-    return JsonResponse({"elements": [{"count": p["video"].get(metric, 0), "metricType": metric, "targetEntity": {kind: urn}}],
-                         "paging": {"count": 10, "start": 0, "links": []}})
+    return JsonResponse(
+        {
+            "elements": [{"count": p["video"].get(metric, 0), "metricType": metric, "targetEntity": {kind: urn}}],
+            "paging": {"count": 10, "start": 0, "links": []},
+        }
+    )
 
 
 def member_followers(request):
@@ -722,13 +805,18 @@ def member_followers(request):
         for ms, v in m["followerGains"]:
             d = datetime.fromtimestamp(ms / 1000, tz=timezone.utc).date()
             if dr and d >= dr[0] and (dr[1] is None or d < dr[1]):
-                els.append({"memberFollowersCount": v, "dateRange": {"start": {"month": d.month, "year": d.year, "day": d.day},
-                                                                     "end": _dr_out(d, d + timedelta(days=1))["end"]}})
+                els.append(
+                    {
+                        "memberFollowersCount": v,
+                        "dateRange": {"start": {"month": d.month, "year": d.year, "day": d.day}, "end": _dr_out(d, d + timedelta(days=1))["end"]},
+                    }
+                )
         return JsonResponse({"elements": els, "paging": {"start": 0, "count": 10, "links": [], "total": len(els)}})
     return error(400, "INVALID_PARAM", "Unsupported finder")
 
 
 # ---------------------------------------------------------------- notifications (last 60 days)
+
 
 def notifications(request):
     caller, err = guard(request)
@@ -738,16 +826,27 @@ def notifications(request):
     org = request.GET.get("organizationalEntity")
     if not is_admin_of(caller, org, w):
         return error(403, "ACCESS_DENIED", "Not enough permissions to access notifications")
-    actions = set(parse_list(request.GET.get("actions"))) or {"LIKE", "COMMENT", "SHARE", "SHARE_MENTION", "ADMIN_COMMENT", "COMMENT_EDIT", "COMMENT_DELETE"}
+    actions = set(parse_list(request.GET.get("actions"))) or {
+        "LIKE",
+        "COMMENT",
+        "SHARE",
+        "SHARE_MENTION",
+        "ADMIN_COMMENT",
+        "COMMENT_EDIT",
+        "COMMENT_DELETE",
+    }
     tr = parse_obj(request.GET.get("timeRange")) if request.GET.get("timeRange") else None
     src = request.GET.get("sourcePost")
-    items = [n for n in reversed(w["notifications"]) if n["action"] in actions
-             and (not tr or int(tr["start"]) <= n["lastModifiedAt"] < int(tr["end"]))
-             and (not src or n["sourcePost"] == src)]
+    items = [
+        n
+        for n in reversed(w["notifications"])
+        if n["action"] in actions and (not tr or int(tr["start"]) <= n["lastModifiedAt"] < int(tr["end"])) and (not src or n["sourcePost"] == src)
+    ]
     return JsonResponse(paging(items, request))
 
 
 # ---------------------------------------------------------------- standardized data lookups
+
 
 def lookup(request, kind: str, item_id: str):
     _, err = guard(request)
@@ -775,7 +874,11 @@ def lookup_all(request, kind: str):
         results = {i: {"id": int(i), "defaultLocalizedName": {"locale": locale, "value": table[i]}} for i in ids if i in table}
         return JsonResponse({"results": results, "statuses": {}, "errors": {i: {"status": 404} for i in ids if i not in table}})
     els = [{"id": int(k), "name": {"localized": {"en_US": v}, "preferredLocale": locale}} for k, v in table.items()]
-    return JsonResponse(paging(els, request, {"total": len(els)}) if "count" in request.GET else {"elements": els, "paging": {"count": len(els), "start": 0, "links": []}})
+    return JsonResponse(
+        paging(els, request, {"total": len(els)})
+        if "count" in request.GET
+        else {"elements": els, "paging": {"count": len(els), "start": 0, "links": []}}
+    )
 
 
 def usage(request):

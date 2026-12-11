@@ -1,5 +1,5 @@
 """AVAIBE's market profile keeps what the code assumed for it, now that the code assumes nothing:
-- its post topics move from the code (core/services/topics.py) into the profile, with exactly the keywords and rules
+- its post topics move from the code (apps/content/services/topics.py) into the profile, with exactly the keywords and rules
   the code used, so its imports are tagged as before;
 - its target industry is Education, which every company used to count by default (Settings -> Audience definitions);
 - India's holidays stay on its calendar ("Also show holidays for"), as the calendar always showed them.

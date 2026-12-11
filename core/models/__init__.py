@@ -2,7 +2,7 @@
 import from core.models as before: `from core.models import Post`.
 
 Related lists used by the analytics code (post.snapshots, post.audience) are loaded with
-Prefetch(..., to_attr=...) in core.services.analytics.performance.posts_queryset(), so the analysis code can
+Prefetch(..., to_attr=...) in apps.analytics.services.performance.posts_queryset(), so the analysis code can
 treat them as plain lists. The reverse managers themselves are named *_items.
 
 Adding a model: put it in the module for its area (or a new one), add it to the imports below, then run
@@ -36,7 +36,35 @@ from core.models.users import User, UserManager
 
 __all__ = [
     "REF_PREFIX",
-    "AIRun", "Account", "AccountDoc", "AuthFlow", "AuthSession", "Company", "CompanySetting", "Counter", "Invitation", "KnowledgeChunk", "KnowledgeSource", "Lead", "LinkedInName", "PasswordReset", "RateEvent", "SignupRequest",
-    "PageAudience", "PageConnection", "PageDaily", "PlannedPost", "Post", "PostAudience", "RefreshToken", "Snapshot", "SuggestionDecision", "SuggestionRecord", "SyncRun", "User",
-    "UserManager", "assign_missing_refs", "next_post_ref",
+    "AIRun",
+    "Account",
+    "AccountDoc",
+    "AuthFlow",
+    "AuthSession",
+    "Company",
+    "CompanySetting",
+    "Counter",
+    "Invitation",
+    "KnowledgeChunk",
+    "KnowledgeSource",
+    "Lead",
+    "LinkedInName",
+    "PasswordReset",
+    "RateEvent",
+    "SignupRequest",
+    "PageAudience",
+    "PageConnection",
+    "PageDaily",
+    "PlannedPost",
+    "Post",
+    "PostAudience",
+    "RefreshToken",
+    "Snapshot",
+    "SuggestionDecision",
+    "SuggestionRecord",
+    "SyncRun",
+    "User",
+    "UserManager",
+    "assign_missing_refs",
+    "next_post_ref",
 ]

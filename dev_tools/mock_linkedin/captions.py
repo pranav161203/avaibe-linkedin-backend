@@ -12,15 +12,25 @@ COMPANY = "Demo Tech Solutions"
 TOPICS: list[dict] = [
     {
         "name": "Team Tech Debate",
-        "weight": 4, "lift": 2.3, "formats": ["video", "image", "poll"],
+        "weight": 4,
+        "lift": 2.3,
+        "formats": ["video", "image", "poll"],
         "hooks": [
             "THE {a} vs {b} SHOWDOWN IS ON. 🔥",
             "{a} vs {b}: which one would you trust with a real project? 👀",
             "Tech Debate is back! This week: {a} vs {b}.",
             "Two teams. One question. {a} or {b}?",
         ],
-        "pairs": [("Copilot", "Cursor"), ("React", "Flutter"), ("Python", "Go"), ("SaaS ERP", "Custom ERP"),
-                  ("AWS", "Azure"), ("Agile", "Waterfall"), ("No-code", "Custom code"), ("GPT-6", "Gemini 3")],
+        "pairs": [
+            ("Copilot", "Cursor"),
+            ("React", "Flutter"),
+            ("Python", "Go"),
+            ("SaaS ERP", "Custom ERP"),
+            ("AWS", "Azure"),
+            ("Agile", "Waterfall"),
+            ("No-code", "Custom code"),
+            ("GPT-6", "Gemini 3"),
+        ],
         "body": [
             "Our latest team debate brought two squads together to argue it out with real project experience, not hype.",
             "🔹 Team A argued for speed and productivity.\n🔹 Team B argued for control, depth and long-term maintenance.",
@@ -30,7 +40,9 @@ TOPICS: list[dict] = [
     },
     {
         "name": "Education & LMS",
-        "weight": 5, "lift": 0.65, "formats": ["image", "document", "article"],
+        "weight": 5,
+        "lift": 0.65,
+        "formats": ["image", "document", "article"],
         "hooks": [
             "Is your school still managing assignments over WhatsApp and email?",
             "What if every teacher in your school saved 4 hours a week?",
@@ -47,7 +59,9 @@ TOPICS: list[dict] = [
     },
     {
         "name": "ERP & CRM",
-        "weight": 5, "lift": 0.85, "formats": ["image", "document", "text", "article"],
+        "weight": 5,
+        "lift": 0.85,
+        "formats": ["image", "document", "text", "article"],
         "hooks": [
             "Most trading firms don't notice the cracks in their ERP until month-end.",
             "Your sales team and your warehouse are looking at two different versions of the truth.",
@@ -64,7 +78,9 @@ TOPICS: list[dict] = [
     },
     {
         "name": "Cybersecurity",
-        "weight": 4, "lift": 1.05, "formats": ["image", "article", "document"],
+        "weight": 4,
+        "lift": 1.05,
+        "formats": ["image", "article", "document"],
         "hooks": [
             "What if your team is already using AI tools that IT never approved?",
             "One phishing email is all it takes.",
@@ -80,7 +96,9 @@ TOPICS: list[dict] = [
     },
     {
         "name": "AI models & tools",
-        "weight": 9, "lift": 1.1, "formats": ["image", "video", "article", "text"],
+        "weight": 9,
+        "lift": 1.1,
+        "formats": ["image", "video", "article", "text"],
         "hooks": [
             "A new model just topped the coding benchmarks. Does it matter for real projects?",
             "AI is changing how software gets built. Fast.",
@@ -97,7 +115,9 @@ TOPICS: list[dict] = [
     },
     {
         "name": "AI for business",
-        "weight": 3, "lift": 0.8, "formats": ["image", "document"],
+        "weight": 3,
+        "lift": 0.8,
+        "formats": ["image", "document"],
         "hooks": [
             "The future of work is AI-powered. But where should a business actually start?",
             "Three AI use cases that pay for themselves in a quarter.",
@@ -111,7 +131,9 @@ TOPICS: list[dict] = [
     },
     {
         "name": "UAE trade & economy",
-        "weight": 4, "lift": 1.3, "formats": ["article", "image"],
+        "weight": 4,
+        "lift": 1.3,
+        "formats": ["article", "image"],
         "hooks": [
             "Dubai just hosted 1,000+ trading professionals. Here's what they were talking about.",
             "The UAE's non-oil trade hit another record. What it means for tech in the region.",
@@ -125,7 +147,9 @@ TOPICS: list[dict] = [
     },
     {
         "name": "UAE AI & innovation",
-        "weight": 4, "lift": 0.75, "formats": ["article", "image", "video"],
+        "weight": 4,
+        "lift": 0.75,
+        "formats": ["article", "image", "video"],
         "hooks": [
             "The UAE's AI strategy is moving from vision to execution.",
             "Abu Dhabi and Dubai are betting big on AI infrastructure.",
@@ -139,7 +163,9 @@ TOPICS: list[dict] = [
     },
     {
         "name": "Websites & digital marketing",
-        "weight": 3, "lift": 0.45, "formats": ["image", "text"],
+        "weight": 3,
+        "lift": 0.45,
+        "formats": ["image", "text"],
         "hooks": [
             "A visitor lands on your website. What makes them stay or leave? 👀",
             "More visitors won't fix a broken website.",
@@ -153,7 +179,9 @@ TOPICS: list[dict] = [
     },
     {
         "name": "Mobile apps",
-        "weight": 2, "lift": 0.7, "formats": ["image", "video"],
+        "weight": 2,
+        "lift": 0.7,
+        "formats": ["image", "video"],
         "hooks": [
             "Habibi, have an idea for an app? Let's talk about the first version.",
             "Your customers already live on their phones. Does your business?",
@@ -166,7 +194,9 @@ TOPICS: list[dict] = [
     },
     {
         "name": "Company & culture",
-        "weight": 3, "lift": 0.9, "formats": ["image", "video", "text"],
+        "weight": 3,
+        "lift": 0.9,
+        "formats": ["image", "video", "text"],
         "hooks": [
             "Ramadan Kareem from all of us at " + COMPANY + ". 🌙",
             "Eid Mubarak! Wishing everyone peace and time with family.",
@@ -210,16 +240,37 @@ ARTICLE_TITLES = {
 
 COMMENTS = {
     "generic": [
-        "Great insight!", "Very well explained 👏", "Totally agree with this.", "Thanks for sharing.",
-        "This is so relevant right now.", "Interesting perspective.", "Well said!", "Congratulations to the team! 🎉",
-        "Useful read, thank you.", "Couldn't agree more.", "Spot on.", "Love this initiative!",
+        "Great insight!",
+        "Very well explained 👏",
+        "Totally agree with this.",
+        "Thanks for sharing.",
+        "This is so relevant right now.",
+        "Interesting perspective.",
+        "Well said!",
+        "Congratulations to the team! 🎉",
+        "Useful read, thank you.",
+        "Couldn't agree more.",
+        "Spot on.",
+        "Love this initiative!",
     ],
-    "Team Tech Debate": ["Team B all the way!", "Team A had the better arguments 😄", "Great format, do more of these!",
-                         "Both have their place honestly.", "Which one won in the end?"],
-    "Education & LMS": ["Our school faced exactly this last term.", "Parent communication is the real challenge.",
-                        "Would love a demo for our school.", "Teachers need training more than tools."],
-    "ERP & CRM": ["Month-end is painful without proper integration.", "Data migration is always the hardest part.",
-                  "We moved to a custom ERP last year, no regrets."],
+    "Team Tech Debate": [
+        "Team B all the way!",
+        "Team A had the better arguments 😄",
+        "Great format, do more of these!",
+        "Both have their place honestly.",
+        "Which one won in the end?",
+    ],
+    "Education & LMS": [
+        "Our school faced exactly this last term.",
+        "Parent communication is the real challenge.",
+        "Would love a demo for our school.",
+        "Teachers need training more than tools.",
+    ],
+    "ERP & CRM": [
+        "Month-end is painful without proper integration.",
+        "Data migration is always the hardest part.",
+        "We moved to a custom ERP last year, no regrets.",
+    ],
     "Cybersecurity": ["Shadow AI is a real concern.", "Every SME should read this.", "Training is the first line of defence."],
     "AI models & tools": ["Benchmarks vs real life, so true.", "Human in the loop is key.", "Exciting times for developers."],
 }

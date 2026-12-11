@@ -17,3 +17,7 @@ mock_data/
 *.docx
 .vscode
 .idea
+.ruff_cache
+.pytest_cache
+docs/
+tests/

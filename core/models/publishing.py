@@ -2,8 +2,8 @@
 
 from django.db import models
 
-from core.constants.posts import GOALS
-from core.constants.publishing import PLANNED_STATUSES
+from common.constants.posts import GOALS
+from common.constants.publishing import PLANNED_STATUSES
 from core.models.accounts import Account
 from core.models.posts import Post, next_post_ref
 

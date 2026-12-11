@@ -1,6 +1,6 @@
 -r requirements.txt
 
 # Development and CI only
-ruff>=0.17
-# Dead-code check in core/tests/test_architecture.py
-vulture>=2.16
+ruff==0.17.6
+# Dead-code check in tests/test_architecture.py
+vulture==2.16

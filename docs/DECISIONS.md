@@ -1,0 +1,80 @@
+# Decisions
+
+Confirmed decisions, newest first. Add one here when the product owner decides something that shapes the code. A
+decision marked **owner** is changed only by the product owner.
+
+## 2026-12-11: Access checks that can't be forgotten
+
+- **People without a company** are let in by a marker on each view (`@without_company()`), not by matching URL
+  prefixes. A new view is closed to them by default; a moved route can't open by accident.
+- **Every route with an id is swept** with another company's ids (`tests/test_company_isolation.py`), found from the
+  URL configuration, so new routes are covered without anyone remembering to add a test. It found one view that
+  validated the body before checking access (editing a page); fixed.
+- **Throttling** (DRF, per process memory) on sign-in, sign-up, password reset, Claude calls and imports, writes
+  only. It stops bursts; the lasting limits stay in the database (`RateEvent`, `AIRun`, `SyncRun`). A shared cache
+  (Redis) was not added: it would be a new service for little gain at this size.
+- **Manual LinkedIn sync at most once an hour per page**, counting automatic syncs; a failed sync can be retried.
+- `common/errors.py` imports DRF's view helpers inside the handler, which breaks an import cycle that appeared when
+  DRF's views were loaded before our code (any tool importing `rest_framework.views` first).
+
+## 2026-12-11: Clean app boundaries
+
+- **A brand app.** The company knowledge base, each page's shared documents (checklist, competitors) and the content
+  topics moved out of content and pages into `apps/brand/`. They are company knowledge that analytics, ingestion and
+  ai read, not posts or page settings. Routes are unchanged.
+- **Suggestion rules in recommendations.** `apps/analytics/services/suggestions.py` became
+  `apps/recommendations/services/rules.py`: analytics measures, recommendations decides what to suggest and tracks it.
+- **Company and team views in accounts.** The company and team endpoints (and their serializers) moved from workspace
+  to `apps/accounts/views/` (`auth.py`, `company.py`, `team.py`), next to the services they call. Workspace keeps the
+  Settings sections, the market profile and each country's calendar data (`calendar_data.py`, moved from content).
+  `stamp()` moved to `common/audit.py` because every app uses it.
+- **One app dependency order, tested.** linkedin_client → workspace → accounts → pages → brand → analytics → content →
+  ingestion → linkedin_connect → publishing → recommendations → leads → ai → ops. Services, serializers and helpers
+  import only apps lower in the order; views, urls and management commands may compose any of them
+  (`test_apps_depend_downwards`). This keeps phase 0b's model moves free of import cycles.
+
+## 2026-12-11: Restructure into domain apps (phase 0)
+
+- **Domain apps.** The single `core` app was split into `apps/<domain>/` packages (accounts, workspace, pages,
+  linkedin_connect, linkedin_client, ingestion, analytics, ai, content, publishing, recommendations, leads, ops), shared
+  code into `common/` and email into `services/`, modelled on the Mozhi AI backend. The names follow the LinkedIn
+  Intelligence design (docs/design/).
+- **Models stay in `core` for now.** Moving 30 models (including the custom user model) between apps on the live Neon
+  database needs state-only migrations and a rehearsal on a copy of real data. That is phase 0b, a separate change.
+- **API versioned at `/api/v1/`.** Every route the frontend calls moved under `/api/v1/`. `/api/health`,
+  `/api/auth/callback` and `/api/linkedin/callback` stay unversioned because Render, Microsoft and LinkedIn point at
+  them. The refresh cookie's path moved to `/api/v1/auth/`, so everyone signs in once after this deploys.
+- **DRF serializers for API input.** Pydantic schemas are replaced by DRF serializers (`apps/<app>/serializers.py`)
+  validated with `common.params.validate`, which keeps the 422 `[{"loc", "msg"}]` shape the frontend reads. Pydantic
+  stays only for checking Claude's structured output.
+- **Pinned dependencies and stricter production settings.** Exact versions in the requirements files; HSTS (1 year)
+  on by default in `prod.py`, nosniff, `X-Frame-Options: DENY`.
+
+## 2026-12-10: LinkedIn Intelligence plan
+
+The plan in [design/](design/) is the target: own database first, a rate-limited job queue as the only caller of
+LinkedIn, 11-checkpoint snapshots, a four-layer data store, and a learning loop that proves suggestions with
+experiments. Built in four gated phases ([MILESTONES.md](MILESTONES.md)).
+
+## 2026-12-09: Scheduled posting (owner)
+
+An approved text, image, link or poll post can go out by itself at its planned time ("Post automatically"). The host
+has no scheduler, so cron-job.org calls `POST /api/linkedin/scheduled` every 5 minutes with `SCHEDULER_TOKEN`; the
+address stays unversioned so the job never has to change. Each post is claimed before it is sent and tried once only:
+a lost LinkedIn answer must never post it twice. A post more than 30 minutes late (the timer was down) is not sent and
+is flagged for the team; so is one LinkedIn refused. Editing or withdrawing an approved post turns it off.
+
+## 2026-12-08: Post now (owner)
+
+The app posts text, image, link and poll posts on a connected company page (`w_organization_social`). Carousels and
+videos are posted by hand and marked as posted. (Scheduled posting was added on 2026-12-09, above.)
+
+## Standing decisions (owner)
+
+- **Company pages only.** Founder and personal profiles are hidden everywhere (`SHOWN_KINDS`).
+- **Two roles:** one super admin per company (Owner) and admins.
+- **No profile publishing**, removed for good, with the plain-email sign-in log and the one-off FastAPI import.
+- **No fake sign-in**, demo login or sample-data mode.
+- **Personal data is not copied**: link to `users.id`; emails and IPs used for limits are stored as keyed hashes.
+- **Every page and knowledge source belongs to a company** (`NOT NULL`).
+- **No fixed market**: country, time zone, currency and industries come from the company's market profile.

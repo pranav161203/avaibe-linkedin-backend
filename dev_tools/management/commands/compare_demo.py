@@ -11,10 +11,10 @@ from datetime import timedelta
 
 from django.core.management.base import BaseCommand
 
-from core.common.timeutil import to_local
+from apps.analytics.services import performance as a
+from apps.content.serializers import page_audience_shares
+from common.timeutil import to_local
 from core.models import Account, PageAudience, PageDaily
-from core.serializers import page_audience_shares
-from core.services.analytics import performance as a
 
 
 def q(vals):
@@ -22,7 +22,7 @@ def q(vals):
     if not v:
         return "—"
     n = len(v)
-    return f"{v[int(n * .25)]} / **{st.median(v):g}** / {v[int(n * .75)]} / {v[int(n * .9)]} / {v[-1]}"
+    return f"{v[int(n * 0.25)]} / **{st.median(v):g}** / {v[int(n * 0.75)]} / {v[int(n * 0.9)]} / {v[-1]}"
 
 
 def profile(acc: Account) -> dict:

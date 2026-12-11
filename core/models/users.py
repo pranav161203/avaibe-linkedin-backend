@@ -3,7 +3,7 @@
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.db import models
 
-from core.constants.people import GENDERS
+from common.constants.people import GENDERS
 from core.models.base import Audited
 
 
@@ -52,9 +52,7 @@ class User(AbstractBaseUser, Audited):
     gender = models.CharField(max_length=20, choices=[(g, g.capitalize()) for g in GENDERS], blank=True, default="")
     gender_custom = models.CharField(max_length=50, blank=True, default="")  # when gender = "custom"
     phone = models.CharField(max_length=20, blank=True, default="")  # E.164, e.g. +971501234567
-    company = models.ForeignKey(
-        "core.Company", on_delete=models.PROTECT, null=True, blank=True, related_name="users", db_column="company_id"
-    )
+    company = models.ForeignKey("core.Company", on_delete=models.PROTECT, null=True, blank=True, related_name="users", db_column="company_id")
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
 
@@ -95,4 +93,3 @@ class User(AbstractBaseUser, Audited):
 
     def has_module_perms(self, app_label) -> bool:
         return self.is_staff
-

@@ -5,7 +5,7 @@ from django.db import models
 
 
 class PageConnection(models.Model):
-    """The tokens LinkedIn gave when a page admin connected the page (encrypted, core.common.crypto), and the state of
+    """The tokens LinkedIn gave when a page admin connected the page (encrypted, common.crypto), and the state of
     the last sync. One per page; disconnecting deletes it. Tokens are never sent to the browser."""
 
     account = models.OneToOneField("core.Account", on_delete=models.CASCADE, related_name="linkedin_connection")

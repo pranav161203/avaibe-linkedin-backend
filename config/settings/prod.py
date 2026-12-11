@@ -9,16 +9,23 @@ from config.settings.base import *  # noqa: F403
 from config.settings.base import env_bool, env_list, env_required
 
 DEBUG = False
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = "DENY"
 SECRET_KEY = env_required("DJANGO_SECRET_KEY")
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS") or [env_required("ALLOWED_HOSTS")]
-DATABASES = {"default": dj_database_url.parse(env_required("DATABASE_URL").replace("postgresql+psycopg://", "postgresql://"), conn_max_age=60, conn_health_checks=True)}
+DATABASES = {
+    "default": dj_database_url.parse(
+        env_required("DATABASE_URL").replace("postgresql+psycopg://", "postgresql://"), conn_max_age=60, conn_health_checks=True
+    )
+}
 
 # HTTPS: the host (Render) terminates TLS. Cookies are HTTPS-only unless COOKIE_SECURE=false is set on purpose.
 COOKIE_SECURE = env_bool("COOKIE_SECURE", True)
 SESSION_COOKIE_SECURE = COOKIE_SECURE
 CSRF_COOKIE_SECURE = COOKIE_SECURE
-# Opt-in once the final domain is settled (browsers remember it): e.g. SECURE_HSTS_SECONDS=31536000
-SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "0"))
+# Browsers use HTTPS only for this host for a year (the API is never served over plain HTTP). Subdomains are left
+# out until the final domain is settled; SECURE_HSTS_SECONDS=0 turns it off.
+SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", str(60 * 60 * 24 * 365)))
 SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("SECURE_HSTS_INCLUDE_SUBDOMAINS", False)
 
 # Render (and any load balancer in front) redirects HTTP to HTTPS before requests reach Django

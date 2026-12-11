@@ -9,7 +9,7 @@
 - AuthFlow: an in-progress Microsoft sign-in (state, nonce, PKCE verifier) or LinkedIn page connection, used once by
   its callback.
 
-Access tokens are signed JWTs (core.services.auth.tokens) and are never stored: they expire after a few minutes,
+Access tokens are signed JWTs (apps.accounts.services.tokens) and are never stored: they expire after a few minutes,
 and every request also checks that their session is still active.
 """
 
@@ -124,7 +124,7 @@ class SignupRequest(models.Model):
 
 
 class RateEvent(models.Model):
-    """One counted attempt, for the limits in core/services/auth/ratelimit.py: a wrong password for an email, or a
+    """One counted attempt, for the limits in apps/accounts/services/ratelimit.py: a wrong password for an email, or a
     failed sign-in, reset request or sign-up from a network. Neither the email nor the IP address is stored: only a
     keyed hash, and rows are deleted once their window has passed."""
 

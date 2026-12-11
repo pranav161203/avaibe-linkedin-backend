@@ -12,9 +12,9 @@ import json
 
 from django.core.management.base import BaseCommand
 
-from core.integrations.linkedin.community_api import LinkedInAPI
+from apps.ingestion.services.sync import API_NOTE, sync_company
+from apps.linkedin_client.community_api import LinkedInAPI
 from core.models import Account, AccountDoc, Company, PageAudience, PageDaily, Post
-from core.services.linkedin_sync import API_NOTE, sync_company
 from dev_tools.mock_linkedin import MOCK_DIR
 from dev_tools.mock_linkedin.server import TOKENS
 
@@ -54,6 +54,8 @@ class Command(BaseCommand):
         )
 
         r = sync_company(page, LinkedInAPI(PAGE_TOKEN, base=opts["base"]))
-        self.stdout.write(f"{r.account}: {r.posts_created} new / {r.posts_updated} updated posts, {r.snapshots} snapshots, "
-                          f"{r.days} days, {r.demographic_rows} audience rows, {r.calls} API calls")
+        self.stdout.write(
+            f"{r.account}: {r.posts_created} new / {r.posts_updated} updated posts, {r.snapshots} snapshots, "
+            f"{r.days} days, {r.demographic_rows} audience rows, {r.calls} API calls"
+        )
         self.stdout.write(self.style.SUCCESS(f"Demo data synced through the {'mock' if 'mock' in opts['base'] else 'real'} API. ({API_NOTE})"))

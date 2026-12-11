@@ -52,7 +52,21 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
-    "core",
+    "core",  # the models and migrations (phase 2 moves each model into its app)
+    "apps.accounts",
+    "apps.workspace",
+    "apps.pages",
+    "apps.brand",
+    "apps.linkedin_connect",
+    "apps.linkedin_client",
+    "apps.ingestion",
+    "apps.analytics",
+    "apps.ai",
+    "apps.content",
+    "apps.publishing",
+    "apps.recommendations",
+    "apps.leads",
+    "apps.ops",
 ]
 
 # The mock LinkedIn API and demo-data commands (dev_tools/). Dev and test settings always add them;
@@ -63,19 +77,19 @@ if MOCK_LINKEDIN:
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
-    "core.common.middleware.RequestIDMiddleware",  # X-Request-ID on every response and log line
+    "common.middleware.RequestIDMiddleware",  # X-Request-ID on every response and log line
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
-    "core.auth.middleware.SettingsCompanyMiddleware",  # which company's Settings apply, reset per request
+    "apps.accounts.auth.middleware.SettingsCompanyMiddleware",  # which company's Settings apply, reset per request
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
-# The React app calls /api/accounts (no trailing slash): don't redirect
+# The React app calls /api/v1/accounts (no trailing slash): don't redirect
 APPEND_SLASH = False
 
 TEMPLATES = [
@@ -101,8 +115,8 @@ _db_url = _db_url.replace("postgresql+psycopg://", "postgresql://")  # accept th
 DATABASES = {"default": dj_database_url.parse(_db_url, conn_max_age=60)}
 
 AUTH_USER_MODEL = "core.User"
-# Used by the database screens (/admin) only: the app signs people in with its own tokens (core/services/auth)
-AUTHENTICATION_BACKENDS = ["core.auth.admin_backend.AdminSignInBackend"]
+# Used by the database screens (/admin) only: the app signs people in with its own tokens (apps/accounts/services)
+AUTHENTICATION_BACKENDS = ["apps.accounts.auth.admin_backend.AdminSignInBackend"]
 
 # Passwords are hashed, never encrypted: a one-way Argon2id hash with a random salt per password, so nobody (us
 # included) can turn a stored value back into the password. Signing in hashes what was typed and compares.
@@ -117,7 +131,7 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 8}},
     # At least one letter and one number (the sign-up screen shows the same two rules as a checklist)
-    {"NAME": "core.services.auth.passwords.LetterAndNumberValidator"},
+    {"NAME": "apps.accounts.services.passwords.LetterAndNumberValidator"},
 ]
 
 # Django's own sessions: only the database screens (/admin) use them; the app signs in with tokens (docs/auth.md)
@@ -143,18 +157,21 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": ["core.auth.authentication.AppAuthentication"],
-    "DEFAULT_PERMISSION_CLASSES": ["core.auth.authentication.IsSignedIn"],
+    "DEFAULT_AUTHENTICATION_CLASSES": ["apps.accounts.auth.authentication.AppAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["apps.accounts.auth.authentication.IsSignedIn"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": [
         "rest_framework.parsers.JSONParser",
         "rest_framework.parsers.MultiPartParser",
         "rest_framework.parsers.FormParser",
     ],
-    "EXCEPTION_HANDLER": "core.api.errors.exception_handler",
+    "EXCEPTION_HANDLER": "common.errors.exception_handler",
     # The API uses ?format= for the post format (image, video…); don't let DRF treat it as a renderer choice
     "URL_FORMAT_OVERRIDE": None,
     "UNAUTHENTICATED_USER": None,
+    # Bursts allowed on the views marked @throttled("<scope>") (apps/accounts/auth/throttling.py); writes only.
+    # auth: per network, not signed in. ai, import: per person.
+    "DEFAULT_THROTTLE_RATES": {"auth": "20/min", "ai": "20/min", "import": "10/min"},
 }
 
 # Logs go to stdout (the host collects them). Every line carries the request ID, so one request's lines can be
@@ -163,7 +180,7 @@ LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "filters": {"request_id": {"()": "core.common.middleware.RequestIDLogFilter"}},
+    "filters": {"request_id": {"()": "common.middleware.RequestIDLogFilter"}},
     "formatters": {
         "standard": {"format": "%(asctime)s %(levelname)s %(name)s [%(request_id)s] %(message)s"},
     },
@@ -177,15 +194,13 @@ LOGGING = {
 }
 
 # Outgoing email (sign-up confirmation, invitations, password reset). Two ways to send, with DEFAULT_FROM_EMAIL as sender:
-# - BREVO_API_KEY: Brevo's API over HTTPS (core/integrations/brevo.py). Needed on hosting that blocks SMTP ports
+# - BREVO_API_KEY: Brevo's API over HTTPS (services/email/brevo.py). Needed on hosting that blocks SMTP ports
 #   (Render's free plan blocks 25, 465 and 587).
 # - EMAIL_HOST (+ port, login, password): SMTP.
 # Neither set: email is off (local development shows the links on screen instead).
 # Development: EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend prints emails to the server log instead.
 BREVO_API_KEY = os.getenv("BREVO_API_KEY", "")
-EMAIL_BACKEND = os.getenv(
-    "EMAIL_BACKEND", "core.integrations.brevo.EmailBackend" if BREVO_API_KEY else "django.core.mail.backends.smtp.EmailBackend"
-)
+EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "services.email.brevo.EmailBackend" if BREVO_API_KEY else "django.core.mail.backends.smtp.EmailBackend")
 EMAIL_HOST = os.getenv("EMAIL_HOST", "")
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")

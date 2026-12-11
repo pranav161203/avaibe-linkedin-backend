@@ -21,9 +21,7 @@ class Company(Audited):
     industry = models.CharField(max_length=120, null=True, blank=True)
     # Inactive: nobody in the company can sign in (their sessions end on the next request); data is kept
     is_active = models.BooleanField(default=True)
-    super_admin = models.OneToOneField(
-        "core.User", on_delete=models.PROTECT, null=True, blank=True, related_name="+", db_column="super_admin_id"
-    )
+    super_admin = models.OneToOneField("core.User", on_delete=models.PROTECT, null=True, blank=True, related_name="+", db_column="super_admin_id")
     # The LinkedIn page the app opens on for everyone in the company (Settings → General)
     default_account = models.ForeignKey(
         "core.Account", on_delete=models.SET_NULL, null=True, blank=True, related_name="+", db_column="default_account_id"
@@ -40,7 +38,7 @@ class Company(Audited):
 
 class CompanySetting(Audited):
     """One editable Settings section for one company: audience definitions ("segments"), performance rules
-    ("performance") or the brand kit ("brand"). Stored as JSON and validated in core.services.settings_store.
+    ("performance") or the brand kit ("brand"). Stored as JSON and validated in apps.workspace.services.settings_store.
     A section with no row uses the defaults."""
 
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="settings", db_column="company_id")
