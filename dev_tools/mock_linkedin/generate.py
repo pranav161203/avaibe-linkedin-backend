@@ -23,6 +23,7 @@ import random
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from apps.linkedin_client.standardized import STAFF_RANGES
 from dev_tools.mock_linkedin import captions as C
 from dev_tools.mock_linkedin import standardized as S
 
@@ -382,7 +383,7 @@ class World:
             "bySeniority": facet(self.scaled(R["followers/seniority"]["rows"], R["followers/seniority"]["total"], total), S.seniority_id),
             "byIndustry": [(S.industry_id(n), c) for n, c in inds],
             "byStaffCountRange": facet(
-                self.scaled(R["followers/company_size"]["rows"], R["followers/company_size"]["total"], total), S.STAFF_RANGES.get
+                self.scaled(R["followers/company_size"]["rows"], R["followers/company_size"]["total"], total), STAFF_RANGES.get
             ),
         }
 
@@ -409,7 +410,7 @@ class World:
             "byFunction": [(S.function_id(n), c) for n, c in sc("job_function") if S.function_id(n)],
             "bySeniority": [(S.seniority_id(n), c) for n, c in sc("seniority") if S.seniority_id(n)],
             "byIndustryV2": [(S.industry_id(n), c) for n, c in inds],
-            "byStaffCountRange": [(S.STAFF_RANGES[n], c) for n, c in sc("company_size") if n in S.STAFF_RANGES],
+            "byStaffCountRange": [(STAFF_RANGES[n], c) for n, c in sc("company_size") if n in STAFF_RANGES],
         }
 
     # ------------------------------------------------------------------ founders (no real data: invented, labelled)
