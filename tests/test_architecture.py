@@ -47,6 +47,7 @@ APP_ORDER = [
     "publishing",
     "recommendations",
     "leads",
+    "news",
     "ai",
     "ops",
 ]
