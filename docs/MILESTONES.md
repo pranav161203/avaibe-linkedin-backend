@@ -11,7 +11,7 @@ gate before the next starts. No dates are set yet: they depend on LinkedIn API a
 
 | # | Phase | Status | What it delivers |
 |---|---|---|---|
-| — | The app today | Done | Sign-in and teams, company pages, LinkedIn connect and sync (in a background thread), imports, analytics, suggestions with decision tracking, Claude features, planner with approval and Post now, calendar, leads, knowledge base |
+| — | The app today | Done | Sign-in and teams, company pages, LinkedIn connect and sync (in a background thread), imports, analytics, suggestions with decision tracking, Claude features, planner with approval and Post now, calendar, leads, knowledge base, News page (RSS feeds and news APIs, per-source rules) |
 | 0 | Restructure | Done (2026-12-11) | Domain apps under `apps/`, `common/`, `services/`; API under `/api/v1/`; DRF serializers for input; pinned dependencies; stricter production settings; docs rewritten (AGENTS.md, docs/) |
 | 0b | Models into their apps | Not started | Move each model from `core/models` into the app that owns it ([DATA_MODEL.md](DATA_MODEL.md) last column) with state-only migrations (`SeparateDatabaseAndState`, same `db_table`). `sqlmigrate` must print no SQL. The custom user model goes last. Rehearse on a copy of the Neon data before pushing |
 | 1 | Foundation | Not started | See below |
