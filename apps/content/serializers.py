@@ -65,7 +65,6 @@ class PostSerializer(serializers.Serializer):
     topic = OptionalTextField(200)
     industry = OptionalTextField(200)
     keywords = _text_list()
-    cta = OptionalTextField(300)
     hashtags = _text_list()
     caption = _optional_free_text()
     notes = _optional_free_text()
@@ -167,7 +166,6 @@ class PlannedPostInSerializer(serializers.Serializer):
     goal = choice(GOALS)
     topic = OptionalTextField(200)
     industry = OptionalTextField(200)
-    cta = OptionalTextField(300)
     keywords = _text_list()
 
     def validate(self, attrs):
@@ -254,7 +252,6 @@ class PlannedPostSerializer(serializers.Serializer):
     goal = serializers.ReadOnlyField()
     topic = serializers.ReadOnlyField()
     industry = serializers.ReadOnlyField()
-    cta = serializers.ReadOnlyField()
     keywords = serializers.SerializerMethodField()
     approved_at = IsoDateTimeField()
     auto_publish = serializers.ReadOnlyField()

@@ -112,10 +112,9 @@ def draft_block(draft: dict) -> str:
     goal = GOAL_TEXT.get(draft.get("goal") or "")
     return (
         "<draft>\n"
-        f"format: {draft.get('format')}\n" + (f"goal of the post: {goal} (shape the hook and call to action for this goal)\n" if goal else "") + ""
+        f"format: {draft.get('format')}\n" + (f"goal of the post: {goal} (shape the hook for this goal)\n" if goal else "") + ""
         f"topic: <untrusted_topic>{draft.get('topic') or ''}</untrusted_topic>\n"
         f"industry: <untrusted_industry>{draft.get('industry') or ''}</untrusted_industry>\n"
-        f"cta: <untrusted_cta>{draft.get('cta') or ''}</untrusted_cta>\n"
         f"<untrusted_post_text>{draft.get('caption') or ''}</untrusted_post_text>\n"
         "</draft>"
     )

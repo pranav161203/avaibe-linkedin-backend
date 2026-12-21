@@ -142,7 +142,7 @@ def post_assist(request):
         )
     body = validate(PostAssistSerializer, _form_data(request, ("focus", "details")))
     account = _account(user, body["account_id"])
-    draft = {k: body[k] for k in ("format", "caption", "topic", "industry", "cta", "goal", "scheduled_at", "details", "media_attached")}
+    draft = {k: body[k] for k in ("format", "caption", "topic", "industry", "goal", "scheduled_at", "details", "media_attached")}
     try:
         attachment = _attachment(request)
         run = ai_assist.post_assist(
@@ -172,7 +172,7 @@ def post_chat(request):
         )
     body = validate(PostChatSerializer, _form_data(request, json_fields=("messages",)))
     account = _account(user, body["account_id"])
-    draft = {k: body[k] for k in ("format", "caption", "topic", "industry", "cta", "goal")}
+    draft = {k: body[k] for k in ("format", "caption", "topic", "industry", "goal")}
     history = [dict(m) for m in body["messages"]]
     try:
         attachment = _attachment(request)

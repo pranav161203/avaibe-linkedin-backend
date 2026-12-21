@@ -149,7 +149,7 @@ class PlanImportTests(TestCase):
         rows = [
             ["2030-01-05", "10:30", "Text", "Sales", "VAT season #ERP", "ERP & CRM"],
             ["2030-01-06", "", "Text", "Sales", "No time given"],
-            ["", "", "Poll", "Engagement", "Vote!", None, None, None, None, None, "Best day?", "Mon; Tue; Wed", "3 days"],
+            ["", "", "Poll", "Engagement", "Vote!", None, None, None, None, "Best day?", "Mon; Tue; Wed", "3 days"],
             ["", "", "Image", "", "No goal"],
         ]
         with as_owner():

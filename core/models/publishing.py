@@ -34,7 +34,6 @@ class PlannedPost(models.Model):
     goal = models.CharField(max_length=20, choices=list(GOALS.items()), null=True, blank=True)
     topic = models.CharField(max_length=200, null=True, blank=True)
     industry = models.CharField(max_length=200, null=True, blank=True)
-    cta = models.CharField(max_length=300, null=True, blank=True)
     keywords = models.JSONField(default=list, blank=True)
     approved_at = models.DateTimeField(null=True, blank=True)
     # Scheduled posting (text, image, link, poll on a connected page): the app posts it at scheduled_at. Tried once

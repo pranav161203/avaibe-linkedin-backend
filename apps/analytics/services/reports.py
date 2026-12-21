@@ -1,5 +1,5 @@
 """Summaries of a page's posts at one checkpoint: overview, rankings, formats, best posting times, groups (topic,
-CTA, weekday...), consistency, and snapshots due. Built on the rows from performance.py; used by the analytics
+weekday...), consistency, and snapshots due. Built on the rows from performance.py; used by the analytics
 endpoints, the rule-based suggestions and Claude's context."""
 
 from collections import defaultdict

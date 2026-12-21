@@ -263,7 +263,7 @@ def build(posts: list[Post]) -> dict[str, Any]:
                 )
             )
 
-    # Format, topic and CTA patterns need a baseline of posts first: with fewer, one strong post decides the "winner"
+    # Format and topic patterns need a baseline of posts first: with fewer, one strong post decides the "winner"
     patterns = len(rows) >= a.min_history()
 
     # ---------------------------------------------------------------- format
@@ -360,36 +360,6 @@ def build(posts: list[Post]) -> dict[str, Any]:
                     measure={"metric": f"{mlabel.capitalize()} of the reworked post", "period": "Next post", "target": f"Closer to {_n(baseline)}"},
                     action={"label": "Topic analysis", "to": "/data?tab=content"},
                     topic=worst_t["key"],
-                )
-            )
-
-    # ---------------------------------------------------------------- CTA (clicks, not just likes)
-    ctas = [
-        g
-        for g in reports.groups(posts, cp, "cta")
-        if patterns and g["posts"] >= GROUP_MIN_POSTS and g["key"] != "(not set)" and g["median_clicks"] is not None
-    ]
-    overall_clicks = a.median_of([r.snap.clicks for r in rows])
-    if ctas and overall_clicks:
-        best_c = max(ctas, key=lambda g: g["median_clicks"])
-        lift = best_c["median_clicks"] / overall_clicks - 1
-        if lift >= 0.15:
-            out.append(
-                _s(
-                    id="cta",
-                    category="cta",
-                    priority="low",
-                    title=f"Reuse the CTA style “{best_c['key']}”",
-                    when="Posts meant to drive enquiries or website visits",
-                    who="Prospects ready to act",
-                    why=[
-                        f"{best_c['posts']} posts with this CTA got a median of {_n(best_c['median_clicks'])} clicks, vs {_n(overall_clicks)} overall ({_pct(lift)})."
-                    ],
-                    boost="Clicks indicate stronger intent than reactions and are closer to an enquiry.",
-                    risk="Direct CTAs on every post can appear promotional. Compare comments and reach on these posts with your others.",
-                    confidence=_confidence(best_c["posts"], _share(rows, "clicks", overall_clicks, lambda r: r.post.cta == best_c["key"])),
-                    measure={"metric": "Median clicks and click rate", "period": "4 weeks", "target": f"Above {_n(overall_clicks)} clicks"},
-                    action={"label": "CTA analysis", "to": "/data?tab=content"},
                 )
             )
 

@@ -1,4 +1,4 @@
-"""Suggest a topic, industry and CTA for a post from its caption.
+"""Suggest a topic and industry for a post from its caption.
 
 Used when importing LinkedIn exports, which carry the caption but no topic. These are SUGGESTIONS:
 posts get topic_suggested=True until someone opens and saves them. Simple keyword scoring, so it is
@@ -9,28 +9,6 @@ without topics gets no topic suggestions.
 import re
 
 from apps.workspace.services import market
-
-# Calls to action, strongest ask first. A sign-off such as "Learn more: www.company.com | sales@company.com"
-# is on nearly every post, so it does not count as a contact CTA.
-CTAS: list[tuple[str, list[str]]] = [
-    (
-        "Vote / comment",
-        [
-            r"\bvote\b",
-            r"\bpoll\b",
-            r"in the comments?",
-            r"comment below",
-            r"drop your",
-            r"tell us",
-            r"share your (thoughts|perspective|choice)",
-            r"what do you think",
-            r"which (one|would you)",
-        ],
-    ),
-    ("Subscribe to newsletter", [r"subscribe"]),
-    ("Contact sales", [r"contact us", r"let[’']s talk", r"get in touch", r"book a", r"\bdm us\b", r"contact (our|the) team"]),
-    ("Read / watch more", [r"read (the|more|our)", r"watch the full", r"swipe to", r"\bdiscover\b"]),
-]
 
 OPENING = 200  # characters: the opening lines say what the post is really about
 
@@ -94,16 +72,6 @@ def suggest_topic(caption: str) -> str | None:
     return t["name"] if t else None
 
 
-def suggest_cta(caption: str) -> str | None:
-    text = _clean(caption)
-    for name, pats in CTAS:
-        if any(re.search(p, text) for p in pats):
-            return name
-    if re.search(_follow(market.profile()["company_name"]), text):
-        return "Follow us"
-    return None
-
-
 def suggest(caption: str) -> dict[str, str | None]:
     t = _topic(caption)
-    return {"topic": t["name"] if t else None, "industry": (t["industry"] or None) if t else None, "cta": suggest_cta(caption)}
+    return {"topic": t["name"] if t else None, "industry": (t["industry"] or None) if t else None}

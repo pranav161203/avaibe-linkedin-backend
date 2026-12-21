@@ -50,7 +50,6 @@ def post_summary(p: Post) -> dict[str, Any]:
         "goal": p.goal,
         "industry": p.industry,
         "keywords": p.keywords or [],
-        "cta": p.cta,
         "hashtags": p.hashtags or [],
         "caption": p.caption,
         "notes": p.notes,

@@ -24,7 +24,7 @@ class PostAssistTests(TestCase):
             text=ai_assist.TextReview(
                 improved_text="Better post #UAE",
                 what_changed=["Hook first"],
-                quick_fixes=[ai_assist.QuickFix(kind=k, title=k, text=f"Draft ({k})") for k in ("hashtags", "shorter", "cta")],
+                quick_fixes=[ai_assist.QuickFix(kind=k, title=k, text=f"Draft ({k})") for k in ("hashtags", "shorter")],
             ),
             visual=None,
             timing=None,

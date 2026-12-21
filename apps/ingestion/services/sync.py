@@ -245,9 +245,7 @@ def sync_company(account: Account, api: LinkedInAPI, now: datetime | None = None
             }
             if post is None:
                 s = topics.suggest(caption)
-                Post.objects.create(
-                    topic=s["topic"], industry=s["industry"], cta=s["cta"], topic_suggested=bool(s["topic"]), notes=API_NOTE, **fields
-                )
+                Post.objects.create(topic=s["topic"], industry=s["industry"], topic_suggested=bool(s["topic"]), notes=API_NOTE, **fields)
                 res.posts_created += 1
             else:
                 if post.format != "untagged":  # keep a format the export or the team already gave the post

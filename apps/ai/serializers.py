@@ -28,7 +28,6 @@ class _DraftSerializer(serializers.Serializer):
     format = RawTextField(20)
     topic = NullableTextField(200)
     industry = NullableTextField(200)
-    cta = NullableTextField(300)
     goal = choice(GOALS, required=False, allow_null=True, default=None)
 
 

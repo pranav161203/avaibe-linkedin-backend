@@ -44,7 +44,6 @@ def template(request):
         "topic": "ERP challenges",
         "industry": "Trading",
         "keywords": "erp;inventory",
-        "cta": "Comment ERP for the checklist",
         "hashtags": "#erp #uae",
         "author": "Your company",
         "caption": "",

@@ -44,7 +44,7 @@ The planned tables of the LinkedIn Intelligence plan (raw / clean / features / r
 
 | Model | Table | One row per | Key columns and rules |
 |---|---|---|---|
-| `Post` | `posts` | Post | account, ref (P-0042), post_url, linkedin_post_id, published_at, format, goal, topic, industry, keywords, cta, hashtags, caption |
+| `Post` | `posts` | Post | account, ref (P-0042), post_url, linkedin_post_id, published_at, format, goal, topic, industry, keywords, hashtags, caption |
 | `Snapshot` | `snapshots` | Post × checkpoint (1h, 6h, 24h, 48h, 7d) | impressions, members_reached, clicks, reactions, comments, reposts, video_views, poll votes, followers_gained... Nullable: "not recorded" is not zero. Unique (post, checkpoint) |
 | `PostAudience` | `post_audience` | Post × dimension × value | pct. Unique |
 | `Counter` | `core_counter` | Named counter | value (used for P-IDs) |

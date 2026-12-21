@@ -27,7 +27,6 @@ class Post(models.Model):
     topic_suggested = models.BooleanField(default=False)
     industry = models.CharField(max_length=200, null=True, blank=True)
     keywords = models.JSONField(default=list, blank=True)
-    cta = models.CharField(max_length=300, null=True, blank=True)
     hashtags = models.JSONField(default=list, blank=True)
     caption = models.TextField(null=True, blank=True)
     notes = models.TextField(null=True, blank=True)

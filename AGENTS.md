@@ -104,7 +104,7 @@ avaibe-linkedin-backend/
 │   ├── brand/                The Brand screen: the company knowledge base, each page's shared documents
 │   │   │                     (checklist, competitors) and the company's content topics
 │   │   ├── services/         knowledge.py (sources, chunks, search), account_docs.py (page documents), topics.py
-│   │   │                     (suggest a topic, industry and CTA for a post from the company's topics)
+│   │   │                     (suggest a topic and industry for a post from the company's topics)
 │   │   └── views/ (knowledge, docs), urls.py, serializers.py
 │   ├── analytics/            Numbers and analysis (no models of its own yet)
 │   │   ├── services/         metrics.py (engagements, rates, shares), performance.py (posts as rows, labels),

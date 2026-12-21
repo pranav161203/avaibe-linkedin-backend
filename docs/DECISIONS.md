@@ -3,6 +3,12 @@
 Confirmed decisions, newest first. Add one here when the product owner decides something that shapes the code. A
 decision marked **owner** is changed only by the product owner.
 
+## 2026-12-21: No call to action (CTA) field
+
+The product owner removed CTA from the app: the `cta` column on posts and planned posts (migration 0049, which deletes
+the stored values), the field on Create post, Data and Compare, the CTA guess at import, the Excel plan's column, the
+"Reuse the CTA style" suggestion, Analyse's call-to-action quick fix and the CTA instructions in the AI prompts.
+
 ## 2026-12-21: The AI service can be Claude or a free OpenRouter model
 
 The AI features (ideas, trends, Analyse, the post chat, Ask AI why) no longer call Claude directly: they call one

@@ -107,7 +107,6 @@ def build_context(account: Account) -> dict:
             "published_local": p["published_at_local"],
             "format": p["format"],
             "topic": p["topic"],
-            "cta": p["cta"],
             "hashtags": p["hashtags"],
             "value": _round(row["value"]),
             "impressions": row["impressions"],
