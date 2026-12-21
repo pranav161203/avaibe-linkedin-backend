@@ -35,7 +35,7 @@ The same features are saved for every post, so any two posts can be compared.
 |---|---|---|
 | Content | Format, length, number of lines, media count, has link, link position, hashtags, mentions | Post record |
 | Topic | Pillar, topic, target audience | Claude tags, spot-checked by the team |
-| Writing | Hook type of the first line (question, number, bold claim, story), call to action (real question, bait, none), tone, originality, clarity | Claude tags |
+| Writing | Hook type of the first line (question, number, bold claim, story), tone, originality, clarity | Claude tags |
 | Timing | Local day and hour, time slot, holiday, days since the last post, posts that week | Calculated |
 | Page state | Followers at posting, follower growth over 30 days, the page's recent median reach | Calculated |
 | Early reaction | Impressions, reactions and comments at 1 h, 2 h, 4 h; time to the page's first reply | Snapshots |
@@ -121,7 +121,7 @@ Claude reads and writes text; the statistics decide what works.
 
 | Task | What Claude does | How we check it |
 |---|---|---|
-| Tag posts | Pillar, topic, hook type, call to action, tone, originality | Each month, re-tag a sample and measure agreement with earlier tags and team spot checks |
+| Tag posts | Pillar, topic, hook type, tone, originality | Each month, re-tag a sample and measure agreement with earlier tags and team spot checks |
 | Label comments | Discussion, question, generic, praise, negative, spam | Team spot check of 20 comments a month |
 | Review drafts | Clarity, value, originality, audience fit, with fixes | Check that the review score goes with 7-day relevant reach; if not, re-weight or rewrite the prompt |
 | Word suggestions | Turns statistical findings into plain advice | Numbers come only from the database; Claude may not add any |
