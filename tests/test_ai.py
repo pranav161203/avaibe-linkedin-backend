@@ -62,7 +62,7 @@ class PostAssistTests(TestCase):
         self.assertEqual((run.status, run.input_tokens, run.output_tokens), ("ok", 1200, 800))
         self.assertGreater(run.cost_usd, 0)
 
-    def test_chat_starts_with_questions_and_sends_the_current_draft_each_turn(self):
+    def test_chat_opens_with_the_context_and_sends_the_current_draft_each_turn(self):
         from apps.ai.services import chat as ai_chat
         from core.models import AIRun
 
@@ -86,7 +86,7 @@ class PostAssistTests(TestCase):
             self.assertEqual(start.status_code, 201, start.content)
             self.assertEqual(start.json()["result"]["questions"][0]["question"], "Who is it for?")
             opening = " ".join(b.get("text", "") for b in prompts[0][0]["content"])
-            self.assertIn("Start the session", opening)
+            self.assertIn(ai_chat.CHAT_OPENING, opening)
             self.assertIn("<untrusted_post_text>Draft v1</untrusted_post_text>", opening)
 
             convo = [{"role": "assistant", "content": "A few questions"}, {"role": "user", "content": "Principals"}]
