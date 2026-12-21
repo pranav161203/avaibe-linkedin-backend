@@ -1,7 +1,7 @@
 """Strategy ideas: creative, explained ideas grounded in the account's own data.
 
 - Every idea carries what / when / who / why / boost / risk / confidence / measure, plus what is new about it.
-- The data sent to Claude is a compact summary (no personal data beyond what the team entered).
+- The data sent to the AI service is a compact summary (no personal data beyond what the team entered).
 - Every run is stored (AIRun) with token usage and estimated cost; a daily limit protects the budget.
 """
 
@@ -13,14 +13,14 @@ from typing import Literal
 from django.db import transaction
 from pydantic import BaseModel, Field
 
-from apps.ai import claude
+from apps.ai import llm
 from apps.ai.services.context import _round, fill
 from apps.analytics.services import performance as a
 from apps.analytics.services import reports
 from apps.brand.services import knowledge
 from apps.recommendations.services import rules
 from apps.workspace.services import settings_store
-from common.conf import CLAUDE_MODEL
+from common.exceptions import AIError
 from common.timeutil import now_utc, to_local
 from core.models import Account, AIRun, PageAudience
 
@@ -179,25 +179,16 @@ def build_prompt(account: Account, focus: str | None) -> str:
     return "\n\n".join(parts)
 
 
-def call_claude(system: str, prompt: str) -> tuple[IdeasResult, int, int]:
-    """Returns (parsed result, input tokens, output tokens). Raises claude.AIError with a user-facing message."""
-    client = claude.client(timeout=180.0)
-    with claude.api_errors(
-        rate_limited="Claude's usage limit was reached. Try again in a minute, or raise the account's limits in the Anthropic Console."
-    ):
-        resp = client.messages.parse(
-            model=CLAUDE_MODEL,
-            max_tokens=16000,
-            system=system,
-            messages=[{"role": "user", "content": prompt}],
-            output_format=IdeasResult,
-        )
-
-    if resp.stop_reason == "refusal":
-        raise claude.AIError("Claude declined this request. Rephrase the focus and try again.")
-    if resp.stop_reason == "max_tokens" or resp.parsed_output is None:
-        raise claude.AIError("The response was incomplete. Try again with a narrower focus.")
-    return resp.parsed_output, resp.usage.input_tokens, resp.usage.output_tokens
+def call_ideas(system: str, prompt: str) -> llm.Reply:
+    """Raises AIError with a user-facing message."""
+    return llm.structured(
+        IdeasResult,
+        system,
+        [{"role": "user", "content": prompt}],
+        max_tokens=16000,
+        refused="The AI service declined this request. Rephrase the focus and try again.",
+        incomplete="The response was incomplete. Try again with a narrower focus.",
+    )
 
 
 def runs_today(account: Account) -> int:
@@ -211,26 +202,26 @@ def running(account: Account) -> AIRun | None:
 
 
 def generate_ideas(account: Account, focus: str | None, user_id: int | None) -> AIRun:
-    if not claude.configured():
-        raise claude.not_configured()
+    if not llm.configured():
+        raise llm.not_configured()
 
     # Claim the account's single run slot. The row lock serialises two people clicking at the same moment
-    # (Postgres); the check is cheap and the lock is released before the slow Claude call.
+    # (Postgres); the check is cheap and the lock is released before the slow AI call.
     with transaction.atomic():
         Account.objects.select_for_update().filter(id=account.id).first()
         if running(account):
-            raise claude.AIError("Ideas are already being generated for this account and will appear shortly.")
+            raise AIError("Ideas are already being generated for this account and will appear shortly.")
         if runs_today(account) >= DAILY_RUN_LIMIT:
-            raise claude.AIError(
+            raise AIError(
                 f"The limit of {DAILY_RUN_LIMIT} idea runs per account in 24 hours has been reached. "
                 "This protects the budget; please try again later."
             )
-        run = AIRun.objects.create(account=account, kind="ideas", focus=focus, status="running", model=CLAUDE_MODEL, created_by_id=user_id)
+        run = AIRun.objects.create(account=account, kind="ideas", focus=focus, status="running", model=llm.model(), created_by_id=user_id)
 
     try:
         prompt = build_prompt(account, focus)
-        result, tin, tout = call_claude(fill(SYSTEM), prompt)
-    except claude.AIError as e:
+        reply = call_ideas(fill(SYSTEM), prompt)
+    except AIError as e:
         run.status, run.error = "error", str(e)
         run.save(update_fields=["status", "error"])
         raise
@@ -239,8 +230,8 @@ def generate_ideas(account: Account, focus: str | None, user_id: int | None) -> 
         run.save(update_fields=["status", "error"])
         raise
     run.status = "ok"
-    run.input_tokens, run.output_tokens = tin, tout
-    run.cost_usd = claude.estimate_cost(CLAUDE_MODEL, tin, tout)
-    run.result = result.model_dump()
+    run.input_tokens, run.output_tokens = reply.input_tokens, reply.output_tokens
+    run.cost_usd = reply.cost
+    run.result = reply.parsed.model_dump()
     run.save()
     return run

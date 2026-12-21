@@ -14,7 +14,7 @@ in the same commit as a route change.
 - **Scope:** every route only sees the signed-in person's company. A page (`account_id`) of another company is a 404.
 - **Errors:** `{"detail": "..."}`. Invalid input is 422 with `{"detail": [{"loc": ["field"], "msg": "..."}]}`.
 - **Too many requests:** 429 `{"detail": "Too many requests. Try again in N seconds."}` on sign-in, sign-up and
-  password reset (per network), Claude calls and file imports (per person). Only writes count. Rates:
+  password reset (per network), AI calls and file imports (per person). Only writes count. Rates:
   `DEFAULT_THROTTLE_RATES` in `config/settings/base.py`.
 - **Input** is validated by the DRF serializers in `apps/<app>/serializers.py`.
 
@@ -65,7 +65,7 @@ in the same commit as a route change.
 | Method | Path | Who | What |
 |---|---|---|---|
 | GET | `/api/v1/settings` | signed in | All Settings sections (audience, performance, brand, market...) |
-| GET | `/api/v1/settings/claude` | signed in | Whether Claude is configured, and today's usage |
+| GET | `/api/v1/settings/ai` | signed in | Which AI service is used (provider, model, web search or news), whether it is configured; key hint and this month's usage for the super admin |
 | PUT | `/api/v1/settings/<section>` | owner | Save one section |
 | POST | `/api/v1/settings/<section>/reset` | owner | Reset one section to the defaults |
 
@@ -138,15 +138,15 @@ in the same commit as a route change.
 | GET | `/api/v1/suggestions/records` | signed in | Implemented and not-implemented suggestions with before / after numbers |
 | PUT | `/api/v1/suggestions/records/<record_id>` | signed in | The team's verdict on one |
 
-## ai: Claude (`apps/ai`)
+## ai: AI features (`apps/ai`, through `apps/ai/llm.py`)
 
 | Method | Path | Who | What |
 |---|---|---|---|
 | GET, POST | `/api/v1/ai/ideas` | signed in | Last strategy ideas; generate new ones |
-| GET, POST | `/api/v1/ai/trends` | signed in | Last brand trends; generate new ones |
+| GET, POST | `/api/v1/ai/trends` | signed in | Last brand trends; generate new ones (`web_search`: false when they come from the News sources) |
 | POST | `/api/v1/ai/ideas/<run_id>/<index>/draft` | signed in | Turn an idea into a planned draft |
-| GET, POST | `/api/v1/ai/post-assist` | signed in | Claude's review of a draft |
-| GET, POST | `/api/v1/ai/post-chat` | signed in | Chat with Claude about a draft |
+| GET, POST | `/api/v1/ai/post-assist` | signed in | The AI's review of a draft |
+| GET, POST | `/api/v1/ai/post-chat` | signed in | Chat with the AI about a draft (`web_search`: false when research reads the News sources) |
 | POST | `/api/v1/ai/compare-posts` | signed in | Compare posts and explain the difference |
 
 ## ingestion: imports (`apps/ingestion`)

@@ -4,13 +4,13 @@ from datetime import timedelta
 
 from pydantic import BaseModel, Field
 
-from apps.ai import claude
+from apps.ai import llm
 from apps.ai.services import research as web
 from apps.ai.services.context import draft_block, fill, post_context
 from apps.ai.services.post_assist import attachment_block
 from apps.brand.services import knowledge
-from common.conf import CLAUDE_MODEL
 from common.constants.ai import POST_CHAT_MAX_MESSAGES
+from common.exceptions import AIError
 from common.timeutil import now_utc
 from core.models import Account, AIRun
 
@@ -62,7 +62,7 @@ CHAT_OPENING = "Start the session: ask your questions about this draft."
 def build_chat_messages(
     account: Account, draft: dict, history: list[dict], attachment: dict | None = None, web_brief: str | None = None
 ) -> list[dict]:
-    """The conversation for Claude.
+    """The conversation for the AI service.
 
     - It always opens with the same user message: brand/account context, the attached image or PDF (if any), and the
       request to start. Keeping that opening identical on every turn lets it be cached, so a PDF is paid for in full
@@ -102,26 +102,19 @@ def _blocks(content) -> list[dict]:
     return content if isinstance(content, list) else [{"type": "text", "text": content}]
 
 
-def call_claude_chat(messages: list[dict]) -> tuple[ChatTurn, int, int]:
-    """One chat turn, structured. Medium effort; server-side fallback answers if Claude declines on safety grounds."""
-    client = claude.client(timeout=120.0)
-    with claude.api_errors():
-        resp = client.beta.messages.parse(
-            model=CLAUDE_MODEL,
-            max_tokens=16000,
-            system=fill(POST_CHAT_SYSTEM),
-            messages=messages,
-            output_format=ChatTurn,
-            output_config={"effort": "medium"},
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-        )
-
-    if resp.stop_reason == "refusal":
-        raise claude.AIError("Claude declined this request. Rephrase your message and try again.")
-    if resp.stop_reason == "max_tokens" or resp.parsed_output is None:
-        raise claude.AIError("The response was incomplete. Try a shorter message.")
-    return resp.parsed_output, claude.billed_input_tokens(resp.usage), resp.usage.output_tokens
+def call_chat(messages: list[dict]) -> llm.Reply:
+    """One chat turn, structured. Medium effort; with Claude, a fallback model answers if it declines on safety grounds."""
+    return llm.structured(
+        ChatTurn,
+        fill(POST_CHAT_SYSTEM),
+        messages,
+        max_tokens=16000,
+        timeout=120.0,
+        effort="medium",
+        fallback=True,
+        refused="The AI service declined this request. Rephrase your message and try again.",
+        incomplete="The response was incomplete. Try a shorter message.",
+    )
 
 
 def post_chat(
@@ -132,24 +125,23 @@ def post_chat(
     attachment: dict | None = None,
     web_search: bool = False,
 ) -> AIRun:
-    if not claude.configured():
-        raise claude.not_configured()
+    if not llm.configured():
+        raise llm.not_configured()
     if len(history) >= POST_CHAT_MAX_MESSAGES:
-        raise claude.AIError(f"This session has reached its limit of {POST_CHAT_MAX_MESSAGES} messages. Start a new session to continue.")
+        raise AIError(f"This session has reached its limit of {POST_CHAT_MAX_MESSAGES} messages. Start a new session to continue.")
     if history and history[-1]["role"] != "user":
         # The page's history ends with the team's newest message (it starts with the AI's opening questions,
         # or with the team's own question asked from the Dashboard)
-        raise claude.AIError("Enter a message.")
+        raise AIError("Enter a message.")
     if post_chat_messages_today(account) >= POST_CHAT_DAILY_LIMIT:
-        raise claude.AIError(f"Daily limit reached: {POST_CHAT_DAILY_LIMIT} AI chat messages per account in 24 hours.")
-    run = AIRun.objects.create(account=account, kind="post_chat", status="running", model=CLAUDE_MODEL, created_by_id=user_id)
-    brief, sources, searches = None, [], 0
-    rin = rout = 0
+        raise AIError(f"Daily limit reached: {POST_CHAT_DAILY_LIMIT} AI chat messages per account in 24 hours.")
+    run = AIRun.objects.create(account=account, kind="post_chat", status="running", model=llm.model(), created_by_id=user_id)
+    brief = llm.Brief("", [])
     try:
         if web_search:
-            brief, sources, rin, rout, searches = web.research(account, draft, history[-1]["content"] if history else None)
-        turn, tin, tout = call_claude_chat(build_chat_messages(account, draft, history, attachment, brief))
-    except claude.AIError as e:
+            brief = web.research(account, draft, history[-1]["content"] if history else None)
+        reply = call_chat(build_chat_messages(account, draft, history, attachment, brief.text or None))
+    except AIError as e:
         run.status, run.error = "error", str(e)
         run.save(update_fields=["status", "error"])
         raise
@@ -158,8 +150,8 @@ def post_chat(
         run.save(update_fields=["status", "error"])
         raise
     run.status = "ok"
-    run.input_tokens, run.output_tokens = tin + rin, tout + rout
-    run.cost_usd = claude.estimate_cost(CLAUDE_MODEL, tin + rin, tout + rout) + web.PRICE_PER_SEARCH * searches
-    run.result = {**turn.model_dump(), "sources": sources, "searches": searches}
+    run.input_tokens, run.output_tokens = reply.input_tokens + brief.input_tokens, reply.output_tokens + brief.output_tokens
+    run.cost_usd = reply.cost + brief.cost
+    run.result = {**reply.parsed.model_dump(), "sources": brief.sources, "searches": brief.searches}
     run.save()
     return run

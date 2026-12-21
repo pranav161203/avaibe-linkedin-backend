@@ -1,7 +1,8 @@
-"""Brand trends: Claude searches the web for what's moving now and turns it into brand ideas for the company.
+"""Brand trends: what's moving now, turned into brand ideas for the company.
 
-Two steps, like the chat's web research (structured answers can't carry web citations):
- 1. research_trends: Claude with the web search tool writes a brief of current trends, each dated, with its sources;
+Two steps, like the chat's research (structured answers can't carry web citations):
+ 1. research_trends: with Claude, its web search tool writes a brief of current trends, each dated, with its sources;
+    with an AI service that can't search the web, the latest articles from the News page's sources are the brief;
  2. call_ideas: a structured call reads that brief (as untrusted web content) plus the account's own data and returns
     trend ideas, each with its trend type, angle, audience, risks, use-by date, visual brief and the sources it rests on.
 
@@ -16,12 +17,12 @@ from typing import Literal
 from django.db import transaction
 from pydantic import BaseModel, Field
 
-from apps.ai import claude
+from apps.ai import llm
+from apps.ai.services import news_brief
 from apps.ai.services.context import fill, search_location
 from apps.ai.services.ideas import RUNNING_STALE, build_context
-from apps.ai.services.research import PRICE_PER_SEARCH
 from apps.brand.services import knowledge
-from common.conf import CLAUDE_MODEL
+from common.exceptions import AIError
 from common.timeutil import local_zone, now_utc, to_local
 from core.models import Account, AIRun
 
@@ -103,67 +104,35 @@ def running(account: Account) -> AIRun | None:
     return AIRun.objects.filter(account=account, kind="trends", status="running", created_at__gte=now_utc() - RUNNING_STALE).first()
 
 
-def research_trends(account: Account) -> tuple[str, list[dict], int, int, int]:
-    """Web research step. Returns (brief, sources [{title, url}], billed input tokens, output tokens, searches)."""
+def research_trends(account: Account) -> llm.Brief:
+    """The research step: a web search with Claude; otherwise the latest articles from the News page's sources."""
+    if not llm.searches_web():
+        brief = news_brief.for_trends(account.company_id)
+        if not brief.text:
+            raise AIError("No current news was found in the company's news sources. Try again later.")
+        return brief
     today = to_local(now_utc()).strftime("%A %d %B %Y")
-    messages: list[dict] = [
-        {"role": "user", "content": f"Today is {today} ({local_zone().key}). Find the current trends for {account.name}'s LinkedIn brand content."}
-    ]
-    tools = [
-        {
-            "type": "web_search_20260209",
-            "name": "web_search",
-            "max_uses": MAX_SEARCHES,
-            "user_location": search_location(),
-        }
-    ]
-    client = claude.client(timeout=300.0)
-    tin = tout = searches = 0
-    with claude.api_errors(bad_request="Web search was rejected: {message}"):
-        for _ in range(4):  # pause_turn: the server's search loop can pause; re-send to let it resume
-            resp = client.messages.create(
-                model=CLAUDE_MODEL,
-                max_tokens=12000,
-                system=fill(RESEARCH_SYSTEM),
-                messages=messages,
-                tools=tools,
-                output_config={"effort": "medium"},
-            )
-            tin += claude.billed_input_tokens(resp.usage)
-            tout += resp.usage.output_tokens
-            stu = getattr(resp.usage, "server_tool_use", None)
-            searches += (getattr(stu, "web_search_requests", 0) or 0) if stu else 0
-            if resp.stop_reason != "pause_turn":
-                break
-            messages = [messages[0], {"role": "assistant", "content": resp.content}]
-    if resp.stop_reason == "refusal":
-        raise claude.AIError("Claude declined this search. Try again later.")
-
-    parts: list[str] = []
-    sources: dict[str, str] = {}
-    for block in resp.content:
-        if block.type == "text":
-            parts.append(block.text)
-            for c in getattr(block, "citations", None) or []:
-                url = getattr(c, "url", None)
-                if url:
-                    sources.setdefault(url, getattr(c, "title", None) or url)
-        elif block.type == "web_search_tool_result" and isinstance(block.content, list):
-            for r in block.content:
-                url = getattr(r, "url", None)
-                if url and len(sources) < 30:
-                    sources.setdefault(url, getattr(r, "title", None) or url)
-    brief = "".join(parts).strip()
-    if not brief:
-        raise claude.AIError("The web search returned no relevant results. Try again later.")
-    return brief, [{"title": t, "url": u} for u, t in sources.items()], tin, tout, searches
+    brief = llm.web_brief(
+        fill(RESEARCH_SYSTEM),
+        f"Today is {today} ({local_zone().key}). Find the current trends for {account.name}'s LinkedIn brand content.",
+        location=search_location(),
+        max_searches=MAX_SEARCHES,
+        max_tokens=12000,
+        timeout=300.0,
+        effort="medium",
+        max_sources=30,
+        refused="Claude declined this search. Try again later.",
+    )
+    if not brief.text:
+        raise AIError("The web search returned no relevant results. Try again later.")
+    return brief
 
 
-def build_ideas_prompt(account: Account, brief: str, sources: list[dict]) -> str:
-    src = "\n".join(f"- {s['title']}: {s['url']}" for s in sources)
+def build_ideas_prompt(account: Account, brief: llm.Brief) -> str:
+    src = "\n".join(f"- {s['title']}: {s['url']}" for s in brief.sources)
     data = json.dumps(build_context(account), ensure_ascii=False, default=str)
     return (
-        f"<untrusted_web_research>\n{brief}\n</untrusted_web_research>\n\n"
+        f"<untrusted_web_research>\n{brief.text}\n</untrusted_web_research>\n\n"
         f"<untrusted_sources>\n{src}\n</untrusted_sources>\n\n"
         f"The account's own LinkedIn numbers (for evidence only):\n<untrusted_account_data>{data}</untrusted_account_data>\n\n"
         + (knowledge.context_block("services projects clients case studies", account.id, limit=6) + "\n\n")
@@ -171,37 +140,24 @@ def build_ideas_prompt(account: Account, brief: str, sources: list[dict]) -> str
     )
 
 
-def call_ideas(prompt: str) -> tuple[TrendsResult, int, int]:
-    client = claude.client(timeout=180.0)
-    with claude.api_errors():
-        resp = client.messages.parse(
-            model=CLAUDE_MODEL,
-            max_tokens=16000,
-            system=fill(IDEAS_SYSTEM),
-            messages=[{"role": "user", "content": prompt}],
-            output_format=TrendsResult,
-        )
-    if resp.stop_reason == "refusal":
-        raise claude.AIError("Claude declined this request.")
-    if resp.stop_reason == "max_tokens" or resp.parsed_output is None:
-        raise claude.AIError("The response was incomplete. Try again.")
-    return resp.parsed_output, claude.billed_input_tokens(resp.usage), resp.usage.output_tokens
+def call_ideas(prompt: str) -> llm.Reply:
+    return llm.structured(TrendsResult, fill(IDEAS_SYSTEM), [{"role": "user", "content": prompt}], max_tokens=16000)
 
 
 def find_trends(account: Account, user_id: int | None) -> AIRun:
-    if not claude.configured():
-        raise claude.not_configured()
+    if not llm.configured():
+        raise llm.not_configured()
     with transaction.atomic():
         Account.objects.select_for_update().filter(id=account.id).first()
         if running(account):
-            raise claude.AIError("A trend search is already running for this account. Results will appear shortly.")
+            raise AIError("A trend search is already running for this account. Results will appear shortly.")
         if runs_today(account) >= DAILY_LIMIT:
-            raise claude.AIError(f"Daily limit reached: {DAILY_LIMIT} trend searches per account in 24 hours.")
-        run = AIRun.objects.create(account=account, kind="trends", status="running", model=CLAUDE_MODEL, created_by_id=user_id)
+            raise AIError(f"Daily limit reached: {DAILY_LIMIT} trend searches per account in 24 hours.")
+        run = AIRun.objects.create(account=account, kind="trends", status="running", model=llm.model(), created_by_id=user_id)
     try:
-        brief, sources, tin1, tout1, searches = research_trends(account)
-        result, tin2, tout2 = call_ideas(build_ideas_prompt(account, brief, sources))
-    except claude.AIError as e:
+        brief = research_trends(account)
+        reply = call_ideas(build_ideas_prompt(account, brief))
+    except AIError as e:
         run.status, run.error = "error", str(e)
         run.save(update_fields=["status", "error"])
         raise
@@ -210,12 +166,13 @@ def find_trends(account: Account, user_id: int | None) -> AIRun:
         run.save(update_fields=["status", "error"])
         raise
     # Keep only sources the research actually returned: an invented link is dropped
-    known = {s["url"] for s in sources}
+    result = reply.parsed
+    known = {s["url"] for s in brief.sources}
     for idea in result.ideas:
         idea.sources = [s for s in idea.sources if s.url in known]
     run.status = "ok"
-    run.input_tokens, run.output_tokens = tin1 + tin2, tout1 + tout2
-    run.cost_usd = claude.estimate_cost(CLAUDE_MODEL, run.input_tokens, run.output_tokens) + PRICE_PER_SEARCH * searches
-    run.result = {**result.model_dump(), "searches": searches}
+    run.input_tokens, run.output_tokens = brief.input_tokens + reply.input_tokens, brief.output_tokens + reply.output_tokens
+    run.cost_usd = brief.cost + reply.cost
+    run.result = {**result.model_dump(), "searches": brief.searches}
     run.save()
     return run

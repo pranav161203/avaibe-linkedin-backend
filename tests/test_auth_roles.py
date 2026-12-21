@@ -151,21 +151,21 @@ class SetupDetailTests(AuthTestCase):
 
     def test_ai_not_configured_message_depends_on_role(self):
         body = {"account_id": self.acc.id, "format": "text", "caption": "Hi"}
-        with mock.patch("apps.ai.claude.configured", return_value=False):
+        with mock.patch("apps.ai.llm.provider", return_value="anthropic"), mock.patch("apps.ai.llm.configured", return_value=False):
             admin = self.as_user(self.admin).post("/api/v1/ai/post-assist", body, format="json").json()["detail"]
             owner = self.as_user(self.owner).post("/api/v1/ai/post-assist", body, format="json").json()["detail"]
         self.assertNotIn("ANTHROPIC_API_KEY", admin)
         self.assertIn("not set up on this server", admin)
         self.assertIn("ANTHROPIC_API_KEY", owner)
 
-    def test_claude_status_hides_key_hint_and_usage_from_admins(self):
-        with mock.patch("apps.workspace.views.settings.ANTHROPIC_API_KEY", "sk-test-abcdefgh"):
-            admin = self.as_user(self.admin).get("/api/v1/settings/claude").json()
-            owner = self.as_user(self.owner).get("/api/v1/settings/claude").json()
+    def test_ai_status_hides_key_hint_and_usage_from_admins(self):
+        with mock.patch("apps.ai.llm.provider", return_value="anthropic"), mock.patch("apps.ai.claude.ANTHROPIC_API_KEY", "sk-test-abcdefgh"):
+            admin = self.as_user(self.admin).get("/api/v1/settings/ai").json()
+            owner = self.as_user(self.owner).get("/api/v1/settings/ai").json()
         self.assertIsNone(admin["key_hint"])
         self.assertIsNone(admin["usage"])
         self.assertIn("daily_limit_per_account", admin)
-        self.assertEqual(owner["key_hint"], "…efgh")
+        self.assertEqual((owner["key_hint"], owner["provider"], owner["web_search"]), ("…efgh", "anthropic", True))
         self.assertIsNotNone(owner["usage"])
 
     def test_company_names_can_repeat(self):

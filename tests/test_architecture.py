@@ -16,13 +16,14 @@ ROOT = Path(__file__).resolve().parents[1]
 PRODUCTION = ("apps", "common", "services", "core", "config")
 
 # Import rules (file glob, forbidden module pattern, why). The layers, top to bottom:
-#   urls -> views -> serializers -> services -> linkedin_client, ai.claude, services/ -> core.models -> common
+#   urls -> views -> serializers -> services -> linkedin_client, ai.claude, ai.openrouter, services/ -> core.models -> common
 FORBIDDEN = [
     ("common/**/*.py", r"^(apps|core|services)(\.|$)", "common/ is the bottom layer: it imports no app, model or service"),
     ("common/constants/*.py", r"^common\.(?!constants)", "constants are plain values: they import nothing from the app"),
     ("services/**/*.py", r"^(apps|core)(\.|$)", "outside services (email) get their data passed in"),
     ("apps/linkedin_client/*.py", r"^apps\.(?!linkedin_client)|^core\.models", "the LinkedIn gateway gets its data passed in"),
     ("apps/ai/claude.py", r"^apps\.|^core\.models", "the Claude client gets its data passed in"),
+    ("apps/ai/openrouter.py", r"^apps\.|^core\.models", "the OpenRouter client gets its data passed in"),
     ("apps/accounts/microsoft.py", r"^apps\.|^core\.models", "the Microsoft client gets its data passed in"),
     ("core/**/*.py", r"^apps\.|^services\.", "models import no app code"),
     ("apps/*/services.py", r"\.(views|urls)(\.|$)|^apps\.accounts\.auth", "services don't see requests"),

@@ -1,6 +1,6 @@
 """Post assistant (Create post -> Analyse): reviews a draft's text, visual, timing and poll.
 
-Runs only when someone clicks Analyse: opening the page never calls Claude.
+Runs only when someone clicks Analyse: opening the page never calls the AI service.
 """
 
 from datetime import timedelta
@@ -8,10 +8,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from apps.ai import claude
+from apps.ai import llm
 from apps.ai.services.context import POST_PARTS, VISUAL_NAME, details_block, draft_block, fill, post_context, timing_block
 from apps.brand.services import knowledge
-from common.conf import CLAUDE_MODEL
+from common.exceptions import AIError
 from common.timeutil import now_utc
 from core.models import Account, AIRun
 
@@ -176,15 +176,15 @@ ATTACHMENT_NOTE = (
 
 
 def read_attachment(upload) -> dict:
-    """An uploaded file → {media_type, data (base64), name}. Raises claude.AIError with a user-facing message."""
+    """An uploaded file → {media_type, data (base64), name}. Raises AIError with a user-facing message."""
     import base64
 
     media_type = (upload.content_type or "").split(";")[0].strip().lower()
     if media_type not in ATTACHMENT_TYPES:
-        raise claude.AIError("Supported attachments: images (JPG, PNG, GIF, WebP) and PDF files. Video is not supported.")
+        raise AIError("Supported attachments: images (JPG, PNG, GIF, WebP) and PDF files. Video is not supported.")
     limit = MAX_PDF_BYTES if media_type == "application/pdf" else MAX_IMAGE_BYTES
     if upload.size > limit:
-        raise claude.AIError(f"The file exceeds the {limit // (1024 * 1024)} MB limit.")
+        raise AIError(f"The file exceeds the {limit // (1024 * 1024)} MB limit.")
     return {"media_type": media_type, "data": base64.standard_b64encode(upload.read()).decode("ascii"), "name": upload.name}
 
 
@@ -193,55 +193,47 @@ def attachment_block(att: dict) -> dict:
     return {"type": kind, "source": {"type": "base64", "media_type": att["media_type"], "data": att["data"]}}
 
 
-def call_claude_post(prompt: str, attachment: dict | None = None) -> tuple[PostAssistResult, int, int]:
-    """Structured call for the post assistant. Medium effort: a short editing task. If Claude declines on safety
-    grounds, the API's server-side fallback answers with another model in the same call."""
+def call_post(prompt: str, attachment: dict | None = None) -> llm.Reply:
+    """Structured call for the post assistant. Medium effort: a short editing task. With Claude, if it declines on
+    safety grounds, the API's server-side fallback answers with another model in the same call."""
     content: str | list[dict] = prompt
     if attachment:
         what = "PDF (carousel slides)" if attachment["media_type"] == "application/pdf" else "image"
         content = [attachment_block(attachment), {"type": "text", "text": ATTACHMENT_NOTE.format(what=what) + "\n\n" + prompt}]
 
-    client = claude.client(timeout=180.0)
-    with claude.api_errors():
-        resp = client.beta.messages.parse(
-            model=CLAUDE_MODEL,
-            max_tokens=16000,
-            system=fill(POST_SYSTEM),
-            messages=[{"role": "user", "content": content}],
-            output_format=PostAssistResult,
-            output_config={"effort": "medium"},
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-        )
-
-    if resp.stop_reason == "refusal":
-        raise claude.AIError("Claude declined to process this draft. Revise it and try again.")
-    if resp.stop_reason == "max_tokens" or resp.parsed_output is None:
-        raise claude.AIError("The response was incomplete. Try a shorter draft.")
-    return resp.parsed_output, claude.billed_input_tokens(resp.usage), resp.usage.output_tokens
+    return llm.structured(
+        PostAssistResult,
+        fill(POST_SYSTEM),
+        [{"role": "user", "content": content}],
+        max_tokens=16000,
+        effort="medium",
+        fallback=True,
+        refused="The AI service declined to process this draft. Revise it and try again.",
+        incomplete="The response was incomplete. Try a shorter draft.",
+    )
 
 
 def post_assist(
     account: Account, draft: dict, instructions: str | None, user_id: int | None, attachment: dict | None = None, focus: list[str] | None = None
 ) -> AIRun:
-    if not claude.configured():
-        raise claude.not_configured()
+    if not llm.configured():
+        raise llm.not_configured()
     if not (draft.get("caption") or "").strip():
-        raise claude.AIError("Enter post text before running an analysis.")
+        raise AIError("Enter post text before running an analysis.")
     if post_assist_runs_today(account) >= POST_ASSIST_DAILY_LIMIT:
-        raise claude.AIError(f"Daily limit reached: {POST_ASSIST_DAILY_LIMIT} analyses per account in 24 hours.")
+        raise AIError(f"Daily limit reached: {POST_ASSIST_DAILY_LIMIT} analyses per account in 24 hours.")
     run = AIRun.objects.create(
         account=account,
         kind="post_assist",
         focus=(instructions or ", ".join(focus or []))[:300] or None,
         status="running",
-        model=CLAUDE_MODEL,
+        model=llm.model(),
         created_by_id=user_id,
     )
     try:
         prompt = build_post_prompt(account, draft, instructions, focus)
-        result, tin, tout = call_claude_post(prompt, attachment) if attachment else call_claude_post(prompt)
-    except claude.AIError as e:
+        reply = call_post(prompt, attachment) if attachment else call_post(prompt)
+    except AIError as e:
         run.status, run.error = "error", str(e)
         run.save(update_fields=["status", "error"])
         raise
@@ -250,8 +242,8 @@ def post_assist(
         run.save(update_fields=["status", "error"])
         raise
     run.status = "ok"
-    run.input_tokens, run.output_tokens = tin, tout
-    run.cost_usd = claude.estimate_cost(CLAUDE_MODEL, tin, tout)
-    run.result = result.model_dump()
+    run.input_tokens, run.output_tokens = reply.input_tokens, reply.output_tokens
+    run.cost_usd = reply.cost
+    run.result = reply.parsed.model_dump()
     run.save()
     return run

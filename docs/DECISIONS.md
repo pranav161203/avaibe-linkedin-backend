@@ -3,6 +3,22 @@
 Confirmed decisions, newest first. Add one here when the product owner decides something that shapes the code. A
 decision marked **owner** is changed only by the product owner.
 
+## 2026-12-21: The AI service can be Claude or a free OpenRouter model
+
+The AI features (ideas, trends, Analyse, the post chat, Ask AI why) no longer call Claude directly: they call one
+gateway, `apps/ai/llm.py`, and `AI_PROVIDER` picks the service: `anthropic` (Claude, the default) or `openrouter`
+(any OpenRouter model, e.g. a free `:free` one, with `AI_API_KEY` and `AI_MODEL`). Prompts, answer schemas, daily
+limits and stored runs (`AIRun`) are the same for both.
+
+- OpenRouter's answers are checked against the same pydantic schemas; a wrong answer is sent back once with what was
+  wrong, then the run fails with a plain message. Costs come from OpenRouter's reply ($0 for free models).
+- Free OpenRouter models can't search the web, so Trends and the chat's research read the latest articles from the
+  News page's sources (`apps/ai/services/news_brief.py`, same rules and budgets as the News page) instead. That costs
+  no AI request, which matters with about 50 free requests a day across the whole site.
+- Free models may keep prompts to improve their models. The prompts carry the company's posts, numbers and brand
+  kit, never personal data (the same rule as for Claude).
+- The setting is for the whole server for now; a per-company choice on Settings → AI can come later.
+
 ## 2026-12-16: News page with per-source rules
 
 The News page shows news about the company's topics and market from several free sources, because no single free

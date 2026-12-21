@@ -51,7 +51,10 @@ with the reason, for someone to post by hand.
 
 The calls also keep the free Render service awake, so the first visit of the day doesn't wait for it to start.
 
-Optional: `ANTHROPIC_API_KEY` (Claude features).
+Optional, for the AI features: `AI_PROVIDER` (`anthropic`, the default, or `openrouter`). With `anthropic`:
+`ANTHROPIC_API_KEY` (and `CLAUDE_MODEL`). With `openrouter`: `AI_API_KEY` and `AI_MODEL` (a model that supports structured
+outputs; a `:free` model costs nothing but allows about 50 requests a day across the whole site, and Trends and chat
+research then read the News page's sources instead of searching the web).
 
 **HSTS is on by default** in production (`SECURE_HSTS_SECONDS` = 1 year, subdomains not included), with
 `X-Content-Type-Options: nosniff` and `X-Frame-Options: DENY`. Browsers remember HSTS for a year: set

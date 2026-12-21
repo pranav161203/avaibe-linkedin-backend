@@ -13,7 +13,7 @@ is for, and which rules the build enforces. You should not need to read the code
 **avaibe LinkedIn Intelligence**: the Django REST API behind a web app that helps companies run their **LinkedIn
 company pages**. It stores each page's posts, numbers and audience in our own PostgreSQL database (synced from
 LinkedIn's Community Management API, or imported from LinkedIn export files), analyses what works, suggests what to
-post next, helps write posts with Claude, and posts text, image, link and poll posts on the page when a person presses
+post next, helps write posts with AI (Claude, or a model on OpenRouter), and posts text, image, link and poll posts on the page when a person presses
 **Post now**. Many companies use one installation; each only ever sees its own data.
 
 The React frontend is a separate repository (`avaibe-linkedin-frontend`). It calls this API under `/api/v1/` through
@@ -39,7 +39,7 @@ Vercel, which forwards `/api/...` to Render.
 | Language and framework | Python 3.14, Django 6.1, Django REST Framework |
 | Database | PostgreSQL on Neon (SQLite only for quick local tests) |
 | Request validation | DRF serializers (`apps/<app>/serializers.py`) |
-| AI | Anthropic Claude (`apps/ai/claude.py` is the only module that uses the SDK) |
+| AI | `apps/ai/llm.py` picks the service (AI_PROVIDER): Anthropic Claude (`apps/ai/claude.py`, the only module that uses the SDK) or OpenRouter (`apps/ai/openrouter.py`, plain HTTPS) |
 | Email | Brevo's HTTPS API (`services/email/brevo.py`), or SMTP |
 | Sign-in | Email + password with our own JWT cookies; Microsoft Entra ID (MSAL) |
 | Hosting | Render (API, `render.yaml`), Vercel (frontend), Neon (database) |
@@ -134,10 +134,15 @@ avaibe-linkedin-backend/
 │   ├── news/                 The News page: services.py merges the news sources by their rules (live RSS feeds kept
 │   │                         in memory; news APIs stored in news_articles, asked again only when stale and within
 │   │                         budget, see common/constants/news.py), views.py, urls.py, serializers.py
-│   ├── ai/                   Claude features
-│   │   ├── claude.py         Anthropic client: client(), api_errors(), AIError, pricing, token accounting
+│   ├── ai/                   The AI features
+│   │   ├── llm.py            THE AI gateway every feature calls: structured() answers, web_brief(), which service
+│   │   │                     (AI_PROVIDER), configured(), model(), cost; Reply and Brief
+│   │   ├── claude.py         Anthropic client (AI_PROVIDER=anthropic): structured calls, web search, pricing
+│   │   ├── openrouter.py     OpenRouter client (AI_PROVIDER=openrouter): converts messages, checks answers against
+│   │   │                     the schema (one correction round), cost from OpenRouter's reply
 │   │   ├── services/         ideas, trends, research, post_assist, chat, compare, usage (daily caps, AIRun),
-│   │   │                     context.py (company context and fill() placeholders for prompts)
+│   │   │                     context.py (company context and fill() placeholders for prompts), news_brief.py
+│   │   │                     (research from the News page's sources when the AI service can't search the web)
 │   │   └── views.py, urls.py, serializers.py
 │   └── ops/                  Platform upkeep: views.py = GET /api/health (database reachable; ?whoami=1)
 │
@@ -154,13 +159,13 @@ avaibe-linkedin-backend/
 │   ├── fields.py             The cleaning rules behind them (email, phone, LinkedIn link, names)
 │   ├── audit.py              stamp(): fills created_by / updated_by from whoever is acting
 │   ├── errors.py             fail(status, detail), the {"detail": ...} error shape, DRF exception handler
-│   ├── exceptions.py         AuthError (plain Python; apps/accounts/services re-exports it)
+│   ├── exceptions.py         AuthError (apps/accounts/services re-exports it), AIError (the AI features); plain Python
 │   ├── timeutil.py           UTC storage, the company's local time, posting slots
 │   ├── crypto.py             Fernet encryption of LinkedIn tokens at rest
 │   ├── middleware.py         X-Request-ID on every response and log line; one log line per API call
 │   └── text.py               Small text helpers
 │
-├── services/                 Outside services that are not LinkedIn or Claude
+├── services/                 Outside services that are not LinkedIn or AI
 │   ├── email/                brevo.py (Django email backend over Brevo's HTTPS API), mail_domain.py (can the domain
 │   │                         receive mail? DNS check)
 │   └── news/                 News sources, each turning its answer into one Article shape (base.py): rss.py
@@ -193,7 +198,7 @@ avaibe-linkedin-backend/
 | `views.py` or `views/` | Thin HTTP views: check access, validate input, call services, return a response |
 | `serializers.py` | DRF serializers: what a request may contain (validated with `common.params.validate`) and the shape of responses |
 | `services.py` or `services/` | Business logic. Takes plain values, returns plain data, raises its own errors |
-| `claude.py`, `microsoft.py`, `linkedin_client/` | The client for one outside API |
+| `claude.py`, `openrouter.py`, `microsoft.py`, `linkedin_client/` | The client for one outside API |
 
 ## 4. Rules the build enforces (tests/test_architecture.py)
 
@@ -205,18 +210,19 @@ Rules marked **tested** fail CI when broken. Fix the code, never loosen the test
 views, urls                          HTTP only: the one layer that sees `request`
 serializers                          what is accepted and returned; no business rules
 services                             what the app does; raises its own errors, never HTTP ones
-linkedin_client · ai.claude · accounts.microsoft · services/email, services/news     outside APIs; know nothing about our tables
+linkedin_client · ai.claude · ai.openrouter · accounts.microsoft · services/email, services/news     outside APIs; know nothing about our tables
 core.models                          the database
 common (conf, constants, params, errors, timeutil...)                 shared helpers, configuration, fixed values
 ```
 
 - **Services never import views, urls or `apps.accounts.auth`** (**tested**) and never call `fail()`. When the user
-  did something wrong, raise the service's own error (`AuthError`, `PlannerError`, `LeadError`, `claude.AIError`,
+  did something wrong, raise the service's own error (`AuthError`, `PlannerError`, `LeadError`, `AIError`,
   `PlanFileError`...) and let the view or `common/errors.py` turn it into a status.
 - **Serializers never import views or urls** (**tested**).
 - **Outside-API clients import no other app and no `core.models`** (**tested**): `apps/linkedin_client/`,
-  `apps/ai/claude.py`, `apps/accounts/microsoft.py`. `services/` (email) imports no app and no `core` (**tested**).
-- **Only `apps/linkedin_client/` calls LinkedIn.** Only `apps/ai/claude.py` uses the Anthropic SDK.
+  `apps/ai/claude.py`, `apps/ai/openrouter.py`, `apps/accounts/microsoft.py`. `services/` (email) imports no app and no `core` (**tested**).
+- **Only `apps/linkedin_client/` calls LinkedIn.** Only `apps/ai/claude.py` uses the Anthropic SDK; AI features call
+  `apps/ai/llm.py`, never a service's client directly.
 - **`common/` imports nothing from `apps`, `core` or `services`** (**tested**); `common/constants/` imports nothing
   else from `common` either (**tested**). Errors that several layers share live in `common/exceptions.py`.
 - **`core/` imports nothing from `apps` or `services`** (**tested**).
@@ -228,7 +234,7 @@ common (conf, constants, params, errors, timeutil...)                 shared hel
   posting), the plain-email sign-in log (`LoginAttempt`), the old FastAPI import (`import_legacy`).
 - **No fixed market** (**tested**): a country, time zone, currency, industry or customer name is never written into
   the code. Read the company's market profile (`apps/workspace/services/market.py`); presets go in
-  `common/constants/markets.py`; Claude prompts use `context.fill()` placeholders. Only the presets and
+  `common/constants/markets.py`; AI prompts use `context.fill()` placeholders. Only the presets and
   `apps/workspace/services/calendar_data.py` may name a country.
 
 ### App dependency order (tested)
@@ -264,7 +270,7 @@ linkedin_client → workspace → accounts → pages → brand → analytics →
 - **Paths have no trailing slash** (`APPEND_SLASH = False`): `/api/v1/accounts`, not `/api/v1/accounts/`.
 - **Requests are validated with DRF serializers**: `data = validate(SomeSerializer, request.data)` from
   `common/params.py`. Invalid input → 422 with `{"detail": [{"loc": ["field"], "msg": "..."}]}`; the frontend shows the
-  first `msg`. Pydantic is used only to check Claude's structured JSON output, never for API input.
+  first `msg`. Pydantic is used only to check the AI service's structured JSON output, never for API input.
 - **Errors** have one shape: `{"detail": "..."}` with the HTTP status. 422 for invalid input; 404 for things the person
   may not see (never 403 for those, so nobody can probe which pages exist).
 - **Every endpoint checks access**: `check_account(...)` or a getter filtered by `allowed_account_ids(user)`;
@@ -277,9 +283,9 @@ linkedin_client → workspace → accounts → pages → brand → analytics →
   (`apps/accounts/auth/throttling.py`); a new scope needs a rate in `DEFAULT_THROTTLE_RATES`.
 - **Times**: stored in UTC; dates, "today" and posting slots use the company's time zone (its market profile). A time
   sent without an offset is read as the company's local time (`LocalDateTimeField`).
-- **LinkedIn and Claude calls happen only when someone acts**, never on page load. Two exceptions: when the app opens,
+- **LinkedIn and AI calls happen only when someone acts**, never on page load. Two exceptions: when the app opens,
   a page whose last sync is over 6 hours old is synced, and the scheduled-posting timer posts approved posts that are
-  due. Every Claude call is stored as an `AIRun` (tokens, cost) and counts toward the daily limit.
+  due. Every AI call is stored as an `AIRun` (tokens, cost) and counts toward the daily limit.
 - **Logging**: `log = logging.getLogger(__name__)`. Never log tokens, keys, emails or other personal data.
 
 ## 6. Decisions that are not yours to change
@@ -308,7 +314,7 @@ Ask the product owner before touching any of these (history in [docs/DECISIONS.m
 | Add or change a table | `core/models/<area>.py` (until phase 0b), export it from `core/models/__init__.py`, `makemigrations`, update `docs/DATA_MODEL.md` |
 | Calculate, decide, import, change state | a function in the app's `services` |
 | Call LinkedIn | a method in `apps/linkedin_client/`, called from a service. Pin the API version (docs/linkedin-api-versions.md) |
-| Call Claude | a module in `apps/ai/services/` using `apps.ai.claude`; record it as an `AIRun` |
+| Call the AI service | a module in `apps/ai/services/` using `apps.ai.llm` (never `claude` or `openrouter` directly); record it as an `AIRun` |
 | Send email | `django.core.mail` (Brevo backend in `services/email/brevo.py`) from a service |
 | Add a fixed list of values | `common/constants/<topic>.py`; a serializer field for it with `choice(...)` |
 | Check roles or page access | `require_superadmin()` / `check_account()` in the view |

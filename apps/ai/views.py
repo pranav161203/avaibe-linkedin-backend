@@ -7,7 +7,7 @@ from rest_framework.response import Response
 
 from apps.accounts.auth.permissions import check_account, for_viewer
 from apps.accounts.auth.throttling import throttled
-from apps.ai import claude
+from apps.ai import llm
 from apps.ai.serializers import (
     AIRunSerializer,
     ComparePostsSerializer,
@@ -23,6 +23,7 @@ from apps.ai.services import post_assist as ai_assist
 from apps.ai.services import trends as ai_trends
 from common.constants.ai import POST_CHAT_MAX_MESSAGES
 from common.errors import fail
+from common.exceptions import AIError
 from common.params import int_param, validate
 from core.models import Account, AIRun, PlannedPost
 
@@ -47,7 +48,7 @@ def ideas(request):
         latest = AIRun.objects.filter(account_id=account_id, kind="ideas", status="ok").first()
         return Response(
             {
-                "configured": claude.configured(),
+                "configured": llm.configured(),
                 "latest": _run_out(latest) if latest else None,
                 "runs_today": ai_ideas.runs_today(Account(id=account_id)),
                 "running": ai_ideas.running(Account(id=account_id)) is not None,  # someone else is generating right now
@@ -60,7 +61,7 @@ def ideas(request):
     focus = (body["focus"] or "").strip() or None
     try:
         run = ai_ideas.generate_ideas(account, focus, user.id)
-    except claude.AIError as e:
+    except AIError as e:
         fail(400, for_viewer(user, str(e), e.superadmin_detail))
     return Response(_run_out(run), status=201)
 
@@ -77,7 +78,8 @@ def brand_trends(request):
         acc = Account(id=account_id)
         return Response(
             {
-                "configured": claude.configured(),
+                "configured": llm.configured(),
+                "web_search": llm.searches_web(),
                 "latest": _run_out(latest) if latest else None,
                 "runs_today": ai_trends.runs_today(acc),
                 "running": ai_trends.running(acc) is not None,
@@ -89,7 +91,7 @@ def brand_trends(request):
     account = _account(user, body["account_id"])
     try:
         run = ai_trends.find_trends(account, user.id)
-    except claude.AIError as e:
+    except AIError as e:
         fail(400, for_viewer(user, str(e), e.superadmin_detail))
     return Response(_run_out(run), status=201)
 
@@ -133,7 +135,7 @@ def post_assist(request):
         check_account(user, account_id)
         return Response(
             {
-                "configured": claude.configured(),
+                "configured": llm.configured(),
                 "runs_today": ai_assist.post_assist_runs_today(Account(id=account_id)),
                 "daily_limit": ai_assist.POST_ASSIST_DAILY_LIMIT,
             }
@@ -146,7 +148,7 @@ def post_assist(request):
         run = ai_assist.post_assist(
             account, draft, (body["instructions"] or "").strip() or None, user.id, attachment, list(dict.fromkeys(body["focus"]))
         )
-    except claude.AIError as e:
+    except AIError as e:
         fail(400, for_viewer(user, str(e), e.superadmin_detail))
     return Response(_run_out(run), status=201)
 
@@ -161,7 +163,8 @@ def post_chat(request):
         check_account(user, account_id)
         return Response(
             {
-                "configured": claude.configured(),
+                "configured": llm.configured(),
+                "web_search": llm.searches_web(),
                 "messages_today": ai_chat.post_chat_messages_today(Account(id=account_id)),
                 "daily_limit": ai_chat.POST_CHAT_DAILY_LIMIT,
                 "session_limit": POST_CHAT_MAX_MESSAGES,
@@ -174,7 +177,7 @@ def post_chat(request):
     try:
         attachment = _attachment(request)
         run = ai_chat.post_chat(account, draft, history, user.id, attachment, body["web_search"])
-    except claude.AIError as e:
+    except AIError as e:
         fail(400, for_viewer(user, str(e), e.superadmin_detail))
     return Response(_run_out(run), status=201)
 
@@ -242,6 +245,6 @@ def compare_posts(request):
         )
     try:
         run = ai_compare.compare_posts(account, data, body["checkpoint"], typical, user.id)
-    except claude.AIError as e:
+    except AIError as e:
         fail(400, for_viewer(user, str(e), e.superadmin_detail))
     return Response(_run_out(run), status=201)

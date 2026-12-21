@@ -1,4 +1,4 @@
-"""This month's Claude usage and cost, for the Settings page."""
+"""This month's AI usage and cost, for the Settings page."""
 
 from decimal import Decimal
 
@@ -8,7 +8,7 @@ from core.models import AIRun
 
 
 def usage_summary(company_id: int) -> dict:
-    """This month's Claude usage across one company's accounts."""
+    """This month's AI usage across one company's accounts."""
     start = to_local(now_utc()).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     qs = AIRun.objects.filter(created_at__gte=start, status__in=["ok", "error"], account__company_id=company_id)
     ok = qs.filter(status="ok")

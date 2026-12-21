@@ -1,4 +1,4 @@
-"""Compare posts -> "Ask AI why": Claude reads 2-4 posts in full and explains the difference.
+"""Compare posts -> "Ask AI why": the AI reads 2-4 posts in full and explains the difference.
 
 Runs only on click; counts toward the post assistant's daily limit.
 """
@@ -8,10 +8,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from apps.ai import claude
+from apps.ai import llm
 from apps.ai.services.context import fill, post_context
 from apps.ai.services.post_assist import POST_ASSIST_DAILY_LIMIT, post_assist_runs_today
-from common.conf import CLAUDE_MODEL
+from common.exceptions import AIError
 from core.models import Account, AIRun
 
 
@@ -43,12 +43,10 @@ Rules:
 
 
 def compare_posts(account: Account, posts: list[dict], checkpoint: str, typical: float | None, user_id: int | None) -> AIRun:
-    import anthropic
-
-    if not claude.configured():
-        raise claude.not_configured()
+    if not llm.configured():
+        raise llm.not_configured()
     if post_assist_runs_today(account) >= POST_ASSIST_DAILY_LIMIT:
-        raise claude.AIError(f"Daily limit reached: {POST_ASSIST_DAILY_LIMIT} AI requests per account in 24 hours.")
+        raise AIError(f"Daily limit reached: {POST_ASSIST_DAILY_LIMIT} AI requests per account in 24 hours.")
     blocks = []
     for p in posts:
         caption = p.pop("caption", "") or ""
@@ -63,37 +61,26 @@ def compare_posts(account: Account, posts: list[dict], checkpoint: str, typical:
         + "\n".join(blocks)
         + "\n\nExplain the difference between these posts and what to do next."
     )
-    run = AIRun.objects.create(
-        account=account, kind="post_assist", focus="compare posts", status="running", model=CLAUDE_MODEL, created_by_id=user_id
-    )
-    client = claude.client(timeout=120.0)
+    run = AIRun.objects.create(account=account, kind="post_assist", focus="compare posts", status="running", model=llm.model(), created_by_id=user_id)
     try:
-        resp = client.beta.messages.parse(
-            model=CLAUDE_MODEL,
+        reply = llm.structured(
+            CompareExplanation,
+            fill(COMPARE_SYSTEM),
+            [{"role": "user", "content": prompt}],
             max_tokens=6000,
-            system=fill(COMPARE_SYSTEM),
-            messages=[{"role": "user", "content": prompt}],
-            output_format=CompareExplanation,
-            output_config={"effort": "medium"},
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
+            timeout=120.0,
+            effort="medium",
+            fallback=True,
+            refused="The AI service declined to compare these posts.",
+            incomplete="The response was incomplete. Try again with fewer posts.",
         )
-        if resp.stop_reason == "refusal":
-            raise claude.AIError("Claude declined to compare these posts.")
-        if resp.stop_reason == "max_tokens" or resp.parsed_output is None:
-            raise claude.AIError("The response was incomplete. Try again with fewer posts.")
-    except anthropic.APIError as e:
-        run.status, run.error = "error", str(e)[:500]
-        run.save(update_fields=["status", "error"])
-        raise claude.AIError("The comparison could not be completed. Try again shortly.")
-    except claude.AIError as e:
+    except AIError as e:
         run.status, run.error = "error", str(e)
         run.save(update_fields=["status", "error"])
         raise
-    tin, tout = claude.billed_input_tokens(resp.usage), resp.usage.output_tokens
     run.status = "ok"
-    run.input_tokens, run.output_tokens = tin, tout
-    run.cost_usd = claude.estimate_cost(CLAUDE_MODEL, tin, tout)
-    run.result = resp.parsed_output.model_dump()
+    run.input_tokens, run.output_tokens = reply.input_tokens, reply.output_tokens
+    run.cost_usd = reply.cost
+    run.result = reply.parsed.model_dump()
     run.save()
     return run
