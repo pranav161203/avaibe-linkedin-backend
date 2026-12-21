@@ -3,6 +3,24 @@
 Confirmed decisions, newest first. Add one here when the product owner decides something that shapes the code. A
 decision marked **owner** is changed only by the product owner.
 
+## 2026-12-16: News page with per-source rules
+
+The News page shows news about the company's topics and market from several free sources, because no single free
+plan is enough. Each plan has different limits (hundreds of requests a day, or a few), so each source has its own
+rules in `common/constants/news.py` (`NEWS_SOURCES`):
+
+- **Publishers' RSS feeds** (no limits) are "live": read when a topic is opened, kept in memory for an hour.
+- **News APIs** (NewsData.io, GNews, Currents, APITube) are "stored": saved in `news_articles` and shared by every
+  company asking for the same topic and countries, asked again only when the saved list is older than the source's
+  refresh interval and its budgets have room (per day, per 30 days, per window, counted from `news_fetches`). A source
+  that answers "limit reached" rests. So even a source allowing one request a day keeps showing its last articles.
+- **Keys stay on the server** and go in request headers, never in addresses (those are logged). The browser never
+  calls a news source; it calls `/api/v1/news`.
+- **GNews's free plan is for development only**: its key stays empty on the live site unless the plan is paid.
+- **GDELT was left out**: it refused requests from our network even when spaced out.
+- **Nothing about the article is copied beyond the headline, link, date, short summary and picture**; the post a person
+  starts from an article keeps the headline and link.
+
 ## 2026-12-11: Access checks that can't be forgotten
 
 - **People without a company** are let in by a marker on each view (`@without_company()`), not by matching URL

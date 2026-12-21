@@ -131,6 +131,9 @@ avaibe-linkedin-backend/
 │   │   ├── services/         rules.py (rule-based suggestions), decisions.py, tracking.py
 │   │   └── views.py, urls.py, serializers.py
 │   ├── leads/                Leads and the sales pipeline: services.py, views.py, urls.py, serializers.py
+│   ├── news/                 The News page: services.py merges the news sources by their rules (live RSS feeds kept
+│   │                         in memory; news APIs stored in news_articles, asked again only when stale and within
+│   │                         budget, see common/constants/news.py), views.py, urls.py, serializers.py
 │   ├── ai/                   Claude features
 │   │   ├── claude.py         Anthropic client: client(), api_errors(), AIError, pricing, token accounting
 │   │   ├── services/         ideas, trends, research, post_assist, chat, compare, usage (daily caps, AIRun),
@@ -158,14 +161,16 @@ avaibe-linkedin-backend/
 │   └── text.py               Small text helpers
 │
 ├── services/                 Outside services that are not LinkedIn or Claude
-│   └── email/                brevo.py (Django email backend over Brevo's HTTPS API), mail_domain.py (can the domain
-│                             receive mail? DNS check)
+│   ├── email/                brevo.py (Django email backend over Brevo's HTTPS API), mail_domain.py (can the domain
+│   │                         receive mail? DNS check)
+│   └── news/                 News sources, each turning its answer into one Article shape (base.py): rss.py
+│                             (publishers' feeds), newsdata.py, gnews.py, currents.py, apitube.py (keys in headers)
 │
 ├── core/                     Database models and migrations ONLY: models/, migrations/, admin.py, apps.py (until
 │                             phase 0b moves each model into its app)
 │   ├── models/               accounts.py (Account, PageAudience, PageDaily, AccountDoc), posts.py (Post, Snapshot,
 │   │                         PostAudience, Counter), publishing.py (PlannedPost), leads.py, linkedin.py
-│   │                         (PageConnection, SyncRun, LinkedInName), ai.py (AIRun), knowledge.py, suggestions.py,
+│   │                         (PageConnection, SyncRun, LinkedInName), ai.py (AIRun), news.py (NewsArticle, NewsFetch), knowledge.py, suggestions.py,
 │   │                         users.py (User), companies.py, auth_tokens.py, base.py (Audited). All re-exported
 │   │                         from core/models/__init__.py; import them as `from core.models import Post`
 │   ├── migrations/           Every schema change, in order. Never edit one that has run in production
@@ -200,7 +205,7 @@ Rules marked **tested** fail CI when broken. Fix the code, never loosen the test
 views, urls                          HTTP only: the one layer that sees `request`
 serializers                          what is accepted and returned; no business rules
 services                             what the app does; raises its own errors, never HTTP ones
-linkedin_client · ai.claude · accounts.microsoft · services/email     outside APIs; know nothing about our tables
+linkedin_client · ai.claude · accounts.microsoft · services/email, services/news     outside APIs; know nothing about our tables
 core.models                          the database
 common (conf, constants, params, errors, timeutil...)                 shared helpers, configuration, fixed values
 ```
@@ -232,7 +237,7 @@ Apps build on each other in one direction, bottom to top:
 
 ```
 linkedin_client → workspace → accounts → pages → brand → analytics → content → ingestion
-                → linkedin_connect → publishing → recommendations → leads → ai → ops
+                → linkedin_connect → publishing → recommendations → leads → news → ai → ops
 ```
 
 - An app's services, serializers and helpers import **only apps to their left** (**tested**:

@@ -165,6 +165,13 @@ in the same commit as a route change.
 | PUT, DELETE | `/api/v1/leads/<lead_id>` | signed in | Edit or delete a lead |
 | POST | `/api/v1/leads/<lead_id>/replied` | signed in | Mark that the team replied |
 
+## news (`apps/news`)
+
+| Method | Path | Who | What |
+|---|---|---|---|
+| GET | `/api/v1/news/topics` | signed in | The News page's topics and the company's market label (null without target countries) |
+| GET | `/api/v1/news?topic=&scope=` | signed in | Up to 60 articles for a topic, `scope` `world` (default) or `market` (the company's target countries); with each source's count, state and last update. Sources are asked only when their rules allow (see apps/news) |
+
 ## Planned (not built yet)
 
 The routes for the LinkedIn Intelligence plan (dashboard summary, post curves, audience, insights, experiments, jobs,

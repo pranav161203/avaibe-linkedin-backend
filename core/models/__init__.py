@@ -21,6 +21,7 @@ from core.models.companies import Company, CompanySetting
 from core.models.knowledge import KnowledgeChunk, KnowledgeSource
 from core.models.leads import Lead
 from core.models.linkedin import LinkedInName, PageConnection, SyncRun
+from core.models.news import NewsArticle, NewsFetch
 from core.models.posts import (
     REF_PREFIX,
     Counter,
@@ -49,6 +50,8 @@ __all__ = [
     "KnowledgeSource",
     "Lead",
     "LinkedInName",
+    "NewsArticle",
+    "NewsFetch",
     "PasswordReset",
     "RateEvent",
     "SignupRequest",

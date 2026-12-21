@@ -51,6 +51,13 @@ ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5-5")
 
 
+def news_keys() -> dict[str, str]:
+    """The News page's API keys; a source with no key is off (the RSS feeds need none). Server-side only. GNews's free
+    plan is for development and testing: leave GNEWS_API_KEY empty on the live site unless the plan is paid. Read live
+    so tests can switch them."""
+    return {name: os.getenv(f"{name.upper()}_API_KEY", "").strip() for name in ("newsdata", "gnews", "currents", "apitube")}
+
+
 def signup_enabled() -> bool:
     """Self-service sign-up is offered (read live so tests can switch it). On unless SIGNUP_ENABLED=false."""
     return os.getenv("SIGNUP_ENABLED", "true").strip().lower() not in ("0", "false", "no")
