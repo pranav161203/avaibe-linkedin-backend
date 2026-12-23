@@ -16,6 +16,7 @@ from apps.ai.serializers import (
     PostChatSerializer,
     TrendsSerializer,
 )
+from apps.ai.services import background
 from apps.ai.services import chat as ai_chat
 from apps.ai.services import compare as ai_compare
 from apps.ai.services import ideas as ai_ideas
@@ -25,7 +26,7 @@ from common.constants.ai import POST_CHAT_MAX_MESSAGES
 from common.errors import fail
 from common.exceptions import AIError
 from common.params import int_param, validate
-from core.models import Account, AIRun, PlannedPost
+from core.models import Account, AIRun
 
 
 def _run_out(r: AIRun) -> dict:
@@ -51,7 +52,8 @@ def ideas(request):
                 "configured": llm.configured(),
                 "latest": _run_out(latest) if latest else None,
                 "runs_today": ai_ideas.runs_today(Account(id=account_id)),
-                "running": ai_ideas.running(Account(id=account_id)) is not None,  # someone else is generating right now
+                "running": ai_ideas.running(Account(id=account_id)) is not None,  # a run is being written right now
+                "error": background.last_error(account_id, "ideas"),  # the last run failed: why
                 "daily_limit": ai_ideas.DAILY_RUN_LIMIT,
             }
         )
@@ -63,13 +65,13 @@ def ideas(request):
         run = ai_ideas.generate_ideas(account, focus, user.id)
     except AIError as e:
         fail(400, for_viewer(user, str(e), e.superadmin_detail))
-    return Response(_run_out(run), status=201)
+    return Response(_run_out(run), status=202)  # still running: the page polls GET until it's done
 
 
 @throttled("ai")
 @api_view(["GET", "POST"])
 def brand_trends(request):
-    """Brand trends from the web (Claude + web search): read the latest run, or start a new one."""
+    """Brand trends (web search, or the News sources): read the latest run, or start a new one."""
     user = request.user
     if request.method == "GET":
         account_id = int_param(request, "account_id", required=True)
@@ -83,6 +85,7 @@ def brand_trends(request):
                 "latest": _run_out(latest) if latest else None,
                 "runs_today": ai_trends.runs_today(acc),
                 "running": ai_trends.running(acc) is not None,
+                "error": background.last_error(account_id, "trends"),
                 "daily_limit": ai_trends.DAILY_LIMIT,
             }
         )
@@ -93,36 +96,17 @@ def brand_trends(request):
         run = ai_trends.find_trends(account, user.id)
     except AIError as e:
         fail(400, for_viewer(user, str(e), e.superadmin_detail))
-    return Response(_run_out(run), status=201)
+    return Response(_run_out(run), status=202)
 
 
-@throttled("ai")
-@api_view(["POST"])
-def idea_to_draft(request, run_id: int, index: int):
-    """Create a Publishing draft from a post idea's caption (it still needs approval)."""
-    user = request.user
-    run = AIRun.objects.filter(id=run_id, status="ok").first()
+@api_view(["GET"])
+def ai_run(request, run_id: int):
+    """One AI run, read while the page waits for it: Analyse, Chat and Compare answer 202 and finish in the background."""
+    run = AIRun.objects.filter(id=run_id).first()
     if not run:
-        fail(404, "Ideas not found")
-    check_account(user, run.account_id)
-    items = (run.result or {}).get("ideas", [])
-    if not 0 <= index < len(items):
-        fail(404, "Idea not found")
-    idea = items[index]
-    caption = (idea.get("draft_caption") or "").strip()
-    if not caption:
-        fail(400, "This idea has no draft text")
-    goal = {"leads": "sales", "sales": "sales", "brand": "brand"}.get(
-        idea.get("type") or "", "engagement"
-    )  # Leads isn't a post goal: it counts as Sales
-    p = PlannedPost.objects.create(
-        account_id=run.account_id,
-        caption=caption[:3000],
-        topic=(idea.get("title") or "")[:200] or None,
-        goal=goal,
-        status="draft",
-    )
-    return Response({"planned_id": p.id}, status=201)
+        fail(404, "Not found")
+    check_account(request.user, run.account_id)
+    return Response(_run_out(run))
 
 
 @throttled("ai")
@@ -150,7 +134,7 @@ def post_assist(request):
         )
     except AIError as e:
         fail(400, for_viewer(user, str(e), e.superadmin_detail))
-    return Response(_run_out(run), status=201)
+    return Response(_run_out(run), status=202)  # still running: the page polls GET ai/runs/<id>
 
 
 @throttled("ai")
@@ -179,7 +163,7 @@ def post_chat(request):
         run = ai_chat.post_chat(account, draft, history, user.id, attachment, body["web_search"])
     except AIError as e:
         fail(400, for_viewer(user, str(e), e.superadmin_detail))
-    return Response(_run_out(run), status=201)
+    return Response(_run_out(run), status=202)
 
 
 def _form_data(request, json_fields: tuple[str, ...] = ()) -> dict:
@@ -247,4 +231,4 @@ def compare_posts(request):
         run = ai_compare.compare_posts(account, data, body["checkpoint"], typical, user.id)
     except AIError as e:
         fail(400, for_viewer(user, str(e), e.superadmin_detail))
-    return Response(_run_out(run), status=201)
+    return Response(_run_out(run), status=202)

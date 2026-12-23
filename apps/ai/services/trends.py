@@ -6,7 +6,9 @@ Two steps, like the chat's research (structured answers can't carry web citation
  2. call_ideas: a structured call reads that brief (as untrusted web content) plus the account's own data and returns
     trend ideas, each with its trend type, angle, audience, risks, use-by date, visual brief and the sources it rests on.
 
-Every run is an AIRun (kind "trends") with tokens, searches and estimated cost; a daily limit protects the budget.
+Every run is an AIRun (kind "trends") with tokens, searches and estimated cost; a daily limit protects the budget. The
+request only claims the run; both steps finish in a thread (services/background.py), because a free model can take
+minutes.
 Nothing is posted: marketing reviews each idea (Done / Later / Dismiss) on Suggestions → Brand.
 """
 
@@ -18,9 +20,9 @@ from django.db import transaction
 from pydantic import BaseModel, Field
 
 from apps.ai import llm
-from apps.ai.services import news_brief
+from apps.ai.services import background, news_brief
 from apps.ai.services.context import fill, search_location
-from apps.ai.services.ideas import RUNNING_STALE, build_context
+from apps.ai.services.ideas import build_context
 from apps.brand.services import knowledge
 from common.exceptions import AIError
 from common.timeutil import local_zone, now_utc, to_local
@@ -46,7 +48,9 @@ class TrendIdea(BaseModel):
     service: str = Field(description="Which of the company's services it connects to (from the brand kit or knowledge base)")
     audiences: list[str] = Field(max_length=3, description="Who it suits: 1-3 short audience names, e.g. 'School principals' or 'CFOs'")
     avoid_for: str | None = Field(
-        default=None, description="An audience it must not be used for and why (e.g. 21+ rating vs content for children), or null"
+        default=None,
+        description="Only when one specific audience must not see it: that audience and why, in words (e.g. 'Primary schools: "
+        "the film is rated 15+'); otherwise null",
     )
     format: str = Field(description="Suggested format: carousel, image, short video, poll, article, text")
     look: str = Field(
@@ -64,7 +68,10 @@ class TrendIdea(BaseModel):
 
 class TrendsResult(BaseModel):
     ideas: list[TrendIdea] = Field(description="3-6 ideas, at least two different trend types, most useful first")
-    skipped: list[str] = Field(description="Trends found but left out on purpose (sensitive, off-brand, unreliable), each with the reason")
+    skipped: list[str] = Field(
+        description="Trends found but left out on purpose (sensitive, off-brand, off-market, unreliable): one full sentence each, "
+        "naming the trend and the reason; empty if none"
+    )
 
 
 RESEARCH_SYSTEM = """You scout trends for the marketing team of {company}{offer}. Its LinkedIn audience is {audience}.
@@ -87,6 +94,9 @@ IDEAS_SYSTEM = """You turn current trends into LinkedIn brand ideas for {company
 
 Rules:
 - Use only trends in the research brief and only sources from its list; copy URLs exactly. Never invent facts, figures or dates.
+- A trend must matter to {audience}: global, or about {place} and its region. Leave out local news from other countries
+  and press releases that only promote one vendor's product (list them under `skipped`). Fewer, stronger ideas beat a
+  full list.
 - Mix trend types. Tie every idea to a real service of the company and a specific audience.
 - Audience fit matters: content for schools or children must suit children's settings (nothing rated for adults).
 - Borrow visual styles, never another company's logos, characters, names or artwork.
@@ -101,7 +111,7 @@ def runs_today(account: Account) -> int:
 
 
 def running(account: Account) -> AIRun | None:
-    return AIRun.objects.filter(account=account, kind="trends", status="running", created_at__gte=now_utc() - RUNNING_STALE).first()
+    return background.running(account.id, "trends")
 
 
 def research_trends(account: Account) -> llm.Brief:
@@ -141,10 +151,11 @@ def build_ideas_prompt(account: Account, brief: llm.Brief) -> str:
 
 
 def call_ideas(prompt: str) -> llm.Reply:
-    return llm.structured(TrendsResult, fill(IDEAS_SYSTEM), [{"role": "user", "content": prompt}], max_tokens=16000)
+    return llm.structured(TrendsResult, fill(IDEAS_SYSTEM), [{"role": "user", "content": prompt}], max_tokens=16000, timeout=480.0)
 
 
 def find_trends(account: Account, user_id: int | None) -> AIRun:
+    """Claims the account's run and starts it; the run is "running" until the thread saves the ideas or the error."""
     if not llm.configured():
         raise llm.not_configured()
     with transaction.atomic():
@@ -154,25 +165,31 @@ def find_trends(account: Account, user_id: int | None) -> AIRun:
         if runs_today(account) >= DAILY_LIMIT:
             raise AIError(f"Daily limit reached: {DAILY_LIMIT} trend searches per account in 24 hours.")
         run = AIRun.objects.create(account=account, kind="trends", status="running", model=llm.model(), created_by_id=user_id)
-    try:
-        brief = research_trends(account)
-        reply = call_ideas(build_ideas_prompt(account, brief))
-    except AIError as e:
-        run.status, run.error = "error", str(e)
-        run.save(update_fields=["status", "error"])
-        raise
-    except Exception:
-        run.status, run.error = "error", "Unexpected error"
-        run.save(update_fields=["status", "error"])
-        raise
+    background.launch(run, _write_trends)
+    return run
+
+
+def _sentence(text: str) -> bool:
+    """Words, not a fragment or a code-like label."""
+    return len(text.strip(" ,.;-")) >= 12 and " " in text.strip()
+
+
+def _write_trends(run: AIRun) -> background.Done:
+    brief = research_trends(run.account)
+    reply = call_ideas(build_ideas_prompt(run.account, brief))
     # Keep only sources the research actually returned: an invented link is dropped
     result = reply.parsed
     known = {s["url"] for s in brief.sources}
     for idea in result.ideas:
         idea.sources = [s for s in idea.sources if s.url in known]
-    run.status = "ok"
-    run.input_tokens, run.output_tokens = brief.input_tokens + reply.input_tokens, brief.output_tokens + reply.output_tokens
-    run.cost_usd = brief.cost + reply.cost
-    run.result = {**result.model_dump(), "searches": brief.searches}
-    run.save()
-    return run
+    # A model sometimes fills these with fragments (", ") or labels ("conflict_tragedy"): keep only real sentences
+    result.skipped = [s.strip() for s in result.skipped if _sentence(s)]
+    for idea in result.ideas:
+        if idea.avoid_for and not _sentence(idea.avoid_for):
+            idea.avoid_for = None
+    return background.Done(
+        {**result.model_dump(), "searches": brief.searches},
+        brief.input_tokens + reply.input_tokens,
+        brief.output_tokens + reply.output_tokens,
+        brief.cost + reply.cost,
+    )

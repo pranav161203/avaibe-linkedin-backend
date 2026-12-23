@@ -142,12 +142,12 @@ in the same commit as a route change.
 
 | Method | Path | Who | What |
 |---|---|---|---|
-| GET, POST | `/api/v1/ai/ideas` | signed in | Last strategy ideas; generate new ones |
-| GET, POST | `/api/v1/ai/trends` | signed in | Last brand trends; generate new ones (`web_search`: false when they come from the News sources) |
-| POST | `/api/v1/ai/ideas/<run_id>/<index>/draft` | signed in | Turn an idea into a planned draft |
-| GET, POST | `/api/v1/ai/post-assist` | signed in | The AI's review of a draft |
-| GET, POST | `/api/v1/ai/post-chat` | signed in | Chat with the AI about a draft (`web_search`: false when research reads the News sources) |
-| POST | `/api/v1/ai/compare-posts` | signed in | Compare posts and explain the difference |
+| GET, POST | `/api/v1/ai/ideas` | signed in | Last strategy ideas; generate new ones. POST answers 202 with the run still `running` (it finishes in the background); GET has `running` and `error` (why the last run failed) |
+| GET, POST | `/api/v1/ai/trends` | signed in | Last brand trends; generate new ones, like ideas: 202, then poll GET (`web_search`: false when they come from the News sources) |
+| GET, POST | `/api/v1/ai/post-assist` | signed in | The AI's review of a draft. POST answers 202 with the run `running`; poll `ai/runs/<run_id>` |
+| GET, POST | `/api/v1/ai/post-chat` | signed in | Chat with the AI about a draft (`web_search`: false when research reads the News sources). POST answers 202; poll `ai/runs/<run_id>` |
+| POST | `/api/v1/ai/compare-posts` | signed in | Compare posts and explain the difference. Answers 202; poll `ai/runs/<run_id>` |
+| GET | `/api/v1/ai/runs/<run_id>` | signed in | One AI run: `status` running, ok (with `result`) or error (with `error`) |
 
 ## ingestion: imports (`apps/ingestion`)
 

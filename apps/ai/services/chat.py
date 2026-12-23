@@ -5,6 +5,7 @@ from datetime import timedelta
 from pydantic import BaseModel, Field
 
 from apps.ai import llm
+from apps.ai.services import background
 from apps.ai.services import research as web
 from apps.ai.services.context import draft_block, fill, post_context
 from apps.ai.services.post_assist import attachment_block
@@ -138,22 +139,18 @@ def post_chat(
     if post_chat_messages_today(account) >= POST_CHAT_DAILY_LIMIT:
         raise AIError(f"Daily limit reached: {POST_CHAT_DAILY_LIMIT} AI chat messages per account in 24 hours.")
     run = AIRun.objects.create(account=account, kind="post_chat", status="running", model=llm.model(), created_by_id=user_id)
-    brief = llm.Brief("", [])
-    try:
-        if web_search:
-            brief = web.research(account, draft, history[-1]["content"] if history else None)
-        reply = call_chat(build_chat_messages(account, draft, history, attachment, brief.text or None))
-    except AIError as e:
-        run.status, run.error = "error", str(e)
-        run.save(update_fields=["status", "error"])
-        raise
-    except Exception:
-        run.status, run.error = "error", "Unexpected error"
-        run.save(update_fields=["status", "error"])
-        raise
-    run.status = "ok"
-    run.input_tokens, run.output_tokens = reply.input_tokens + brief.input_tokens, reply.output_tokens + brief.output_tokens
-    run.cost_usd = reply.cost + brief.cost
-    run.result = {**reply.parsed.model_dump(), "sources": brief.sources, "searches": brief.searches}
-    run.save()
+    background.launch(run, lambda r: _write_turn(account, draft, history, attachment, web_search))
     return run
+
+
+def _write_turn(account: Account, draft: dict, history: list[dict], attachment: dict | None, web_search: bool) -> background.Done:
+    brief = llm.Brief("", [])
+    if web_search:
+        brief = web.research(account, draft, history[-1]["content"] if history else None)
+    reply = call_chat(build_chat_messages(account, draft, history, attachment, brief.text or None))
+    return background.Done(
+        {**reply.parsed.model_dump(), "sources": brief.sources, "searches": brief.searches},
+        reply.input_tokens + brief.input_tokens,
+        reply.output_tokens + brief.output_tokens,
+        reply.cost + brief.cost,
+    )

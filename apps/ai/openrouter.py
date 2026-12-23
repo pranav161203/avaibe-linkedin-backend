@@ -97,6 +97,23 @@ def _json_text(text: str) -> str:
     return text[start : end + 1] if start != -1 and end > start else text
 
 
+def _without_scraps(text: str):
+    """The answer as JSON, minus list items with no words in them: some free models write lists as [", "]. A list
+    left empty then fails the schema's own checks, which sends it back for one correction round."""
+
+    def clean(v):
+        if isinstance(v, list):
+            return [clean(x) for x in v if not (isinstance(x, str) and not any(c.isalnum() for c in x))]
+        if isinstance(v, dict):
+            return {k: clean(x) for k, x in v.items()}
+        return v
+
+    try:
+        return clean(json.loads(text))
+    except ValueError:
+        return text  # not JSON: model_validate reports it as a ValidationError, like any wrong answer
+
+
 def structured(
     schema: type[BaseModel],
     system: str,
@@ -135,7 +152,7 @@ def structured(
         if reason == "length" or not text.strip():
             raise AIError(incomplete)
         try:
-            return schema.model_validate_json(_json_text(text)), tin, tout, spent
+            return schema.model_validate(_without_scraps(_json_text(text))), tin, tout, spent
         except ValidationError as e:
             if attempt:
                 raise AIError("The AI's answer could not be read. Try again.")

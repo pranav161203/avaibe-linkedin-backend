@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from apps.ai import llm
+from apps.ai.services import background
 from apps.ai.services.context import POST_PARTS, VISUAL_NAME, details_block, draft_block, fill, post_context, timing_block
 from apps.brand.services import knowledge
 from common.exceptions import AIError
@@ -206,6 +207,7 @@ def call_post(prompt: str, attachment: dict | None = None) -> llm.Reply:
         fill(POST_SYSTEM),
         [{"role": "user", "content": content}],
         max_tokens=16000,
+        timeout=300.0,
         effort="medium",
         fallback=True,
         refused="The AI service declined to process this draft. Revise it and try again.",
@@ -230,20 +232,11 @@ def post_assist(
         model=llm.model(),
         created_by_id=user_id,
     )
-    try:
-        prompt = build_post_prompt(account, draft, instructions, focus)
-        reply = call_post(prompt, attachment) if attachment else call_post(prompt)
-    except AIError as e:
-        run.status, run.error = "error", str(e)
-        run.save(update_fields=["status", "error"])
-        raise
-    except Exception:
-        run.status, run.error = "error", "Unexpected error"
-        run.save(update_fields=["status", "error"])
-        raise
-    run.status = "ok"
-    run.input_tokens, run.output_tokens = reply.input_tokens, reply.output_tokens
-    run.cost_usd = reply.cost
-    run.result = reply.parsed.model_dump()
-    run.save()
+    background.launch(run, lambda r: _write_analysis(account, draft, instructions, focus, attachment))
     return run
+
+
+def _write_analysis(account: Account, draft: dict, instructions: str | None, focus: list[str] | None, attachment: dict | None) -> background.Done:
+    prompt = build_post_prompt(account, draft, instructions, focus)
+    reply = call_post(prompt, attachment) if attachment else call_post(prompt)
+    return background.Done(reply.parsed.model_dump(), reply.input_tokens, reply.output_tokens, reply.cost)

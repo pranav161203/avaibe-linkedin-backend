@@ -141,6 +141,7 @@ avaibe-linkedin-backend/
 │   │   ├── openrouter.py     OpenRouter client (AI_PROVIDER=openrouter): converts messages, checks answers against
 │   │   │                     the schema (one correction round), cost from OpenRouter's reply
 │   │   ├── services/         ideas, trends, research, post_assist, chat, compare, usage (daily caps, AIRun),
+│   │   │                     background.py (AI runs finish in a thread, a free model takes minutes; the page polls),
 │   │   │                     context.py (company context and fill() placeholders for prompts), news_brief.py
 │   │   │                     (research from the News page's sources when the AI service can't search the web)
 │   │   └── views.py, urls.py, serializers.py

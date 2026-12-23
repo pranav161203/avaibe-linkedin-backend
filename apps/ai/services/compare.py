@@ -1,14 +1,16 @@
 """Compare posts -> "Ask AI why": the AI reads 2-4 posts in full and explains the difference.
 
-Runs only on click; counts toward the post assistant's daily limit.
+Runs only on click; counts toward the post assistant's daily limit. The request claims the run and the AI call finishes
+in a thread (services/background.py); the page polls GET /ai/runs/<id>.
 """
 
 import json
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from apps.ai import llm
+from apps.ai.services import background
 from apps.ai.services.context import fill, post_context
 from apps.ai.services.post_assist import POST_ASSIST_DAILY_LIMIT, post_assist_runs_today
 from common.exceptions import AIError
@@ -28,6 +30,20 @@ class CompareExplanation(BaseModel):
     reasons: list[CompareReason] = Field(description="2-4 reasons, most likely first")
     try_next: list[str] = Field(description="2-3 concrete things to do in the next post, for the company's target audience")
     caveats: list[str] = Field(description="What the numbers can't show (small samples, unknown factors). Empty if none")
+
+    @field_validator("try_next", "caveats")
+    @classmethod
+    def _sentences_only(cls, items: list[str]) -> list[str]:
+        # A free model sometimes slips in labels such as "/tip" as items of their own
+        return [t for t in items if len(t.split()) >= 3]
+
+    @field_validator("reasons", "try_next")
+    @classmethod
+    def _not_empty(cls, items: list) -> list:
+        # A free model sometimes returns only the summary; this sends it back once to fill them in (openrouter.py)
+        if not items:
+            raise ValueError("must not be empty: give at least two")
+        return items
 
 
 COMPARE_SYSTEM = """You are a LinkedIn analyst for {company}{offer}, whose audience is {audience}.
@@ -62,25 +78,20 @@ def compare_posts(account: Account, posts: list[dict], checkpoint: str, typical:
         + "\n\nExplain the difference between these posts and what to do next."
     )
     run = AIRun.objects.create(account=account, kind="post_assist", focus="compare posts", status="running", model=llm.model(), created_by_id=user_id)
-    try:
-        reply = llm.structured(
-            CompareExplanation,
-            fill(COMPARE_SYSTEM),
-            [{"role": "user", "content": prompt}],
-            max_tokens=6000,
-            timeout=120.0,
-            effort="medium",
-            fallback=True,
-            refused="The AI service declined to compare these posts.",
-            incomplete="The response was incomplete. Try again with fewer posts.",
-        )
-    except AIError as e:
-        run.status, run.error = "error", str(e)
-        run.save(update_fields=["status", "error"])
-        raise
-    run.status = "ok"
-    run.input_tokens, run.output_tokens = reply.input_tokens, reply.output_tokens
-    run.cost_usd = reply.cost
-    run.result = reply.parsed.model_dump()
-    run.save()
+    background.launch(run, lambda r: _write_comparison(prompt))
     return run
+
+
+def _write_comparison(prompt: str) -> background.Done:
+    reply = llm.structured(
+        CompareExplanation,
+        fill(COMPARE_SYSTEM),
+        [{"role": "user", "content": prompt}],
+        max_tokens=16000,  # a free model thinks first and needs the room
+        timeout=300.0,
+        effort="medium",
+        fallback=True,
+        refused="The AI service declined to compare these posts.",
+        incomplete="The response was incomplete. Try again with fewer posts.",
+    )
+    return background.Done(reply.parsed.model_dump(), reply.input_tokens, reply.output_tokens, reply.cost)

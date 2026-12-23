@@ -86,7 +86,6 @@ class CompanyIsolationTests(TestCase):
             "kind": next(iter(DOC_KINDS)),
             "lead_id": self.lead_b.id,
             "run_id": self.run_b.id,
-            "index": 0,
             "record_id": self.record_b.id,
             "user_id": self.member_b.id,
             "invitation_id": self.invitation_b.id,
