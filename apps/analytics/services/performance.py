@@ -129,8 +129,8 @@ def _pick(snaps: list[Snapshot], checkpoint: str) -> Snapshot | None:
 
 def posts_queryset():
     """Posts with their snapshots and audience rows loaded as plain lists
-    (post.snapshots / post.audience), which the analysis code below relies on."""
-    return Post.objects.prefetch_related(
+    (post.snapshots / post.audience), which the analysis code below relies on. Posts deleted on LinkedIn are left out."""
+    return Post.objects.filter(deleted_on_linkedin_at__isnull=True).prefetch_related(
         Prefetch("snapshot_items", queryset=Snapshot.objects.order_by("id"), to_attr="snapshots"),
         Prefetch("audience_items", queryset=PostAudience.objects.order_by("id"), to_attr="audience"),
     )

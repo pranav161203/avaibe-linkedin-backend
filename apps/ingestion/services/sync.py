@@ -38,6 +38,7 @@ class SyncResult:
     calls: int = 0
     posts_created: int = 0
     posts_updated: int = 0
+    posts_deleted: int = 0  # gone from LinkedIn since the last sync: marked and hidden in the app
     snapshots: int = 0
     days: int = 0
     demographic_rows: int = 0
@@ -207,6 +208,24 @@ def _list_posts(api: LinkedInAPI, account: Account, org: str, now: datetime, ful
     return items
 
 
+def _mark_deleted(account: Account, items: list[dict], now: datetime) -> int:
+    """Mark the page's LinkedIn posts that the listing should have returned but didn't: deleted on LinkedIn.
+    The listing is newest first and may stop early (quick sync, stored history), so only posts back to its oldest
+    one are checked. Posts younger than an hour are left alone (LinkedIn may not list them yet), and an empty listing
+    marks nothing (a LinkedIn hiccup must never hide a whole page)."""
+    if not items:
+        return 0
+    listed = {it["id"] for it in items}
+    gone = Post.objects.filter(
+        account=account,
+        linkedin_post_id__regex=r"^urn:li:(share|ugcPost):",
+        deleted_on_linkedin_at__isnull=True,
+        published_at__lt=now - timedelta(hours=1),
+    ).exclude(linkedin_post_id__in=listed)
+    oldest = min(ms_to_dt(it["publishedAt"]) for it in items)
+    return gone.filter(published_at__gte=oldest).update(deleted_on_linkedin_at=now)
+
+
 def sync_company(account: Account, api: LinkedInAPI, now: datetime | None = None, full: bool = True) -> SyncResult:
     """Full: every post's numbers, page totals per day and demographics (once a day is enough: LinkedIn's page data is
     daily). Quick: the newest posts and the numbers of posts younger than FRESH_DAYS, a few calls."""
@@ -252,14 +271,18 @@ def sync_company(account: Account, api: LinkedInAPI, now: datetime | None = None
                     del fields["format"]
                 for k, v in fields.items():
                     setattr(post, k, v)
+                post.deleted_on_linkedin_at = None  # listed again: back in the app
                 post.save()
                 res.posts_updated += 1
+        res.posts_deleted = _mark_deleted(account, items, now)
 
     # 2. Lifetime numbers per post: every post of the last 12 months (full), or the fresh ones (quick)
     since = now - timedelta(days=365 if full else FRESH_DAYS)
     targets = {
         p.linkedin_post_id: p
-        for p in Post.objects.filter(account=account, published_at__gte=since, linkedin_post_id__regex=r"^urn:li:(share|ugcPost):")
+        for p in Post.objects.filter(
+            account=account, published_at__gte=since, linkedin_post_id__regex=r"^urn:li:(share|ugcPost):", deleted_on_linkedin_at__isnull=True
+        )
     }
     stats: dict[str, dict] = {}
     for key, prefix in (("shares", "urn:li:share:"), ("ugcPosts", "urn:li:ugcPost:")):

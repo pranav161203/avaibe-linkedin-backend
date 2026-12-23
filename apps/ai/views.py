@@ -198,11 +198,16 @@ def compare_posts(request):
     user = request.user
     body = validate(ComparePostsSerializer, request.data)
     account = _account(user, body["account_id"])
-    posts = list(Post.objects.filter(id__in=body["post_ids"], account=account))
+    posts = list(Post.objects.filter(id__in=body["post_ids"], account=account, deleted_on_linkedin_at__isnull=True))
     if len(posts) != len(set(body["post_ids"])):
         fail(404, "One or more posts were not found in this account")
     snaps = {s.post_id: s for s in Snapshot.objects.filter(post__in=posts, checkpoint=body["checkpoint"])}
-    peers = [s.impressions for s in Snapshot.objects.filter(post__account=account, checkpoint=body["checkpoint"], impressions__isnull=False)]
+    peers = [
+        s.impressions
+        for s in Snapshot.objects.filter(
+            post__account=account, post__deleted_on_linkedin_at__isnull=True, checkpoint=body["checkpoint"], impressions__isnull=False
+        )
+    ]
     typical = median(peers) if len(peers) >= 5 else None
     data = []
     for p in posts:

@@ -30,6 +30,9 @@ class Post(models.Model):
     hashtags = models.JSONField(default=list, blank=True)
     caption = models.TextField(null=True, blank=True)
     notes = models.TextField(null=True, blank=True)
+    # Set by a LinkedIn sync when the post is no longer on the page (deleted there). Such posts are hidden everywhere
+    # in the app but kept with their numbers; cleared again if the post shows up in a later sync.
+    deleted_on_linkedin_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
