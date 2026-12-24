@@ -65,6 +65,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         "differentiators": [],
         "proof_points": [],
         "voice": "Professional, practical and aware of the target market. Plain English, specific examples, no hype or buzzwords.",
+        "always": [],
+        "example_posts": [],
         "avoid": [
             "Claims that can't be verified",
             "Naming clients or results without written permission",

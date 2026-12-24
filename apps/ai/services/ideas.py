@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from apps.ai import llm
 from apps.ai.services import background
-from apps.ai.services.context import _round, fill
+from apps.ai.services.context import _round, fill, writing_guide
 from apps.analytics.services import performance as a
 from apps.analytics.services import reports
 from apps.brand.services import knowledge
@@ -94,7 +94,7 @@ Principles:
   or industry patterns as fact. Never invent metrics, clients, results or LinkedIn features.
 - Be honest about downsides in "risk" (how the idea could lower outreach, waste effort or hurt the brand).
 - Confidence must reflect the evidence: small samples mean low confidence.
-- Respect the culture and business norms of {place}, the brand voice, and the "avoid" list. No spam, no engagement bait,
+- Respect the culture and business norms of {place} and the writing guide (voice, "always" rules, "avoid" list). No spam, no engagement bait,
   no mass connection requests, no scraping or private data.
 - Use {zone} time (the weekend is {weekend}) and be aware of the business calendar of {place} and of the target
   industries (e.g. budget planning, seasonal peaks, industry events) when suggesting timing.
@@ -173,9 +173,12 @@ def build_prompt(account: Account, focus: str | None) -> str:
     from apps.brand.services.account_docs import competitor_names
 
     brand["competitors"] = competitor_names(account.id) or brand.get("competitors", [])
+    for k in ("voice", "always", "avoid", "languages", "example_posts"):  # these go in the writing guide below
+        brand.pop(k, None)
     ctx = build_context(account)
     parts = [
         "<brand>\n" + json.dumps(brand, ensure_ascii=False) + "\n</brand>",
+        writing_guide(account),
         "<account_data>\n" + json.dumps(ctx, ensure_ascii=False, default=str) + "\n</account_data>",
     ]
     kb = knowledge.context_block(f"{focus or ''} services projects clients case studies", account.id, limit=6)

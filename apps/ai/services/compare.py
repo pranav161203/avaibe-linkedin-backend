@@ -94,7 +94,7 @@ def compare_posts(account: Account, posts: list[dict], checkpoint: str, typical:
             "<post>\n" + json.dumps(p, ensure_ascii=False, default=str) + f"\n<untrusted_post_text>{caption}</untrusted_post_text>\n</post>"
         )
     prompt = (
-        post_context(account)
+        post_context(account, writing=False)
         + (
             "\n\nThese posts have no common age: each post's numbers are its latest figures, at the age in numbers_at."
             if checkpoint == "latest"

@@ -3,6 +3,15 @@
 Confirmed decisions, newest first. Add one here when the product owner decides something that shapes the code. A
 decision marked **owner** is changed only by the product owner.
 
+## 2026-12-24: The AI writes like each company, from its own settings
+
+Each company's posts should sound like its own, not like the prompts' authors. Brand & audience adds "Always" (rules
+every post follows) and "Example posts" (up to 5 posts the team considers just right). Every feature that writes
+(Chat, Analyse, Ideas) gets one writing guide: voice, always, avoid, the first language, and the example posts as
+style models. Until the team adds examples, the page's three most-engaged posts with a real caption stand in. Trends
+gets the rules without examples, and Compare gets neither, since it writes no posts. Saved in the brand settings JSON,
+so there's no migration.
+
 ## 2026-12-24: The free model thinks little, by feature
 
 The senior developer chose to keep the free OpenRouter model and cut its delay. Measured on a real page: 85-97% of

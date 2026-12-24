@@ -654,3 +654,51 @@ class FreeAIServiceTests(TestCase):
             # Trends take every topic in turn
             urls = [s["url"] for s in trends.research_trends(self.acc).sources]
             self.assertEqual(urls, ["https://news.example/20", "https://news.example/19", "https://news.example/21"])
+
+
+class WritingGuideTests(TestCase):
+    """Every writing feature gets the company's voice, rules, language and example posts; Compare skips the examples."""
+
+    def setUp(self):
+        from datetime import datetime, timezone
+
+        from core.models import Post, Snapshot
+
+        self.acc = make_account(name="AVAIBE", kind="company")
+        for i, (clicks, caption) in enumerate(((50, "Top post " + "x" * 300), (5, "Low post " + "y" * 300), (90, "Too short"))):
+            p = Post.objects.create(
+                account=self.acc, published_at=datetime(2026, 11, 10 + i, 8, tzinfo=timezone.utc), format="image", caption=caption
+            )
+            Snapshot.objects.create(post=p, checkpoint="7d", impressions=500, clicks=clicks, captured_at=p.published_at)
+
+    def _in_company(self):
+        from apps.workspace.services import settings_store
+
+        token = settings_store._company.set(self.acc.company_id)
+        self.addCleanup(settings_store._company.reset, token)
+        return settings_store
+
+    def test_own_best_posts_stand_in_until_the_team_picks_examples(self):
+        from apps.ai.services import context
+
+        store = self._in_company()
+        guide = context.writing_guide(self.acc)
+        self.assertIn("this page's most-engaged posts", guide)
+        self.assertLess(guide.index("Top post"), guide.index("Low post"))  # best first
+        self.assertNotIn("Too short", guide)  # captions too short to show a style are left out
+        self.assertIn("Write posts in English", guide)
+
+        store.save(
+            "brand",
+            {"voice": "Warm, plain", "always": ["End with a question"], "avoid": ["Jargon"], "languages": ["Arabic"], "example_posts": ["Our pick"]},
+            self.acc.company_id,
+        )
+        guide = context.writing_guide(self.acc)
+        self.assertIn("chosen by the team", guide)
+        self.assertIn("<untrusted_example_post>Our pick</untrusted_example_post>", guide)
+        self.assertNotIn("Top post", guide)
+        for text in ("Warm, plain", "End with a question", "Jargon", "Write posts in Arabic"):
+            self.assertIn(text, guide)
+        self.assertIn("End with a question", context.post_context(self.acc))
+        self.assertNotIn("Our pick", context.post_context(self.acc, writing=False))  # Compare doesn't write posts
+        self.assertNotIn("Our pick", context.writing_guide(self.acc, examples=False))  # nor do Trends' angles
