@@ -133,7 +133,7 @@ class PostAssistTests(InPlace):
 
         seen = {}
 
-        def fake_post(prompt, attachment=None):
+        def fake_post(prompt, attachment=None, visual=False):
             seen["post"] = attachment
             return Reply(self._fake(), 100, 50, Decimal("0.01"))
 
@@ -546,7 +546,63 @@ class FreeAIServiceTests(TestCase):
         with a, b, c, d:
             got = llm.structured(CompareExplanation, "Compare.", [{"role": "user", "content": "Posts"}], max_tokens=1000).parsed
         self.assertEqual(len(sent), 2)  # try_next was only scraps: asked once more
-        self.assertEqual((got.try_next, got.caveats), (["Name the audience in the first line"], []))
+        self.assertEqual((got.model_dump()["try_next"], got.caveats), (["Name the audience in the first line"], []))
+
+    def test_thinking_budget_is_sent_and_small_slips_are_fixed_without_asking_again(self):
+        from apps.ai import llm
+        from apps.ai.services.chat import ChatTurn
+        from apps.ai.services.post_assist import TextReview
+
+        sent = []
+
+        def post(url, json, timeout, headers):
+            sent.append(json)
+            return answers.pop(0)
+
+        # a list one item too long, a field name left on the last line, "Other" as an option
+        turn = {
+            "message": "Wrote it.\n\ndraft_text",
+            "questions": [{"question": "Which audience?", "options": ["Principals", "Bursars", "Other"]}, {"question": "x", "options": ["a", "b"]}],
+            "draft_text": "Post",
+        }
+        answers = [self._answer(json.dumps(turn))]
+        a, b, c, d = self._patched(side_effect=post)
+        with a, b, c, d:
+            got = llm.structured(ChatTurn, "Chat.", [{"role": "user", "content": "Hi"}], max_tokens=1000, think=0).parsed
+            self.assertEqual(sent[-1]["reasoning"], {"enabled": False})
+            answers = [self._answer(json.dumps(turn))]
+            llm.structured(ChatTurn, "Chat.", [{"role": "user", "content": "Hi"}], max_tokens=1000, think=256)
+            self.assertEqual(sent[-1]["reasoning"], {"max_tokens": 256})
+            answers = [self._answer(json.dumps(turn))]
+            llm.structured(ChatTurn, "Chat.", [{"role": "user", "content": "Hi"}], max_tokens=1000)
+            self.assertNotIn("reasoning", sent[-1])
+        self.assertEqual(len(sent), 3)  # one call each: nothing was sent back
+        self.assertEqual((got.message, len(got.questions), got.questions[0].options), ("Wrote it.", 1, ["Principals", "Bursars"]))
+
+        # quick fixes that are notes, or the same kind twice, are dropped; leftovers at the start of items are removed
+        post_text = "A full rewritten post that is long enough to replace the draft, with a hook and a clear ask. #UAE"
+        review = {
+            "improved_text": "Better",
+            "what_changed": ["/Hook moved to the first line", ", Send: Hashtags trimmed"],
+            "quick_fixes": [
+                {"kind": "hashtags", "title": "Add hashtags", "text": "Kept 5 hashtags."},
+                {"kind": "shorter", "title": "Shorter", "text": post_text},
+            ],
+        }
+        answers = [self._answer(json.dumps(review))]
+        a, b, c, d = self._patched(side_effect=post)
+        with a, b, c, d:
+            got = llm.structured(TextReview, "Review.", [{"role": "user", "content": "Draft"}], max_tokens=1000, think=0).parsed
+        self.assertEqual(got.what_changed, ["Hook moved to the first line", "Hashtags trimmed"])
+        self.assertEqual([(f.kind, f.text) for f in got.quick_fixes], [("shorter", post_text)])
+
+    def test_trend_lists_keep_sentences_only(self):
+        from apps.ai.services.trends import _sentence
+
+        self.assertEqual(
+            [_sentence(t) for t in ("Election results: politics", "region_mismatch: https://example.com/a", "conflict_tragedy", '{"title": "x"}')],
+            [True, False, False, False],
+        )
 
     def test_limits_and_bad_keys_become_clear_messages(self):
         import httpx

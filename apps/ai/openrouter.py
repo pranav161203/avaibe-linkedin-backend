@@ -8,6 +8,7 @@ OpenRouter has no web search for free: llm.searches_web() is False, so research 
 """
 
 import json
+import re
 from decimal import Decimal
 
 import httpx
@@ -97,13 +98,27 @@ def _json_text(text: str) -> str:
     return text[start : end + 1] if start != -1 and end > start else text
 
 
+def _scrap(x) -> bool:
+    """A list item that is no text at all: no words (", "), or a chunk of the model's own JSON ('{"title": ...')."""
+    return isinstance(x, str) and (not any(c.isalnum() for c in x) or '{"' in x or bool(re.search(r'"\w+":\s*["\[{]', x)))
+
+
+def _tidy(s: str, item: bool = False) -> str:
+    """Leftovers some free models leave in text: a field name on the last line ("...\n\ndraft_text"), and in list items
+    a leading "/", ", " or "Send:" ("/tip", ", Send: Try...")."""
+    s = re.sub(r"\n+\s*[a-z]+(?:_[a-z]+)+\s*$", "", s)
+    return re.sub(r"^(?:[\s,;/]+|Send:\s*)+", "", s) if item else s
+
+
 def _without_scraps(text: str):
-    """The answer as JSON, minus list items with no words in them: some free models write lists as [", "]. A list
-    left empty then fails the schema's own checks, which sends it back for one correction round."""
+    """The answer as JSON, minus list items that are scraps (see _scrap): some free models write lists as [", "] or
+    paste raw JSON into one item. A list left empty then fails the schema's own checks (one correction round)."""
 
     def clean(v):
+        if isinstance(v, str):
+            return _tidy(v)
         if isinstance(v, list):
-            return [clean(x) for x in v if not (isinstance(x, str) and not any(c.isalnum() for c in x))]
+            return [_tidy(x, item=True) if isinstance(x, str) else clean(x) for x in v if not _scrap(x)]
         if isinstance(v, dict):
             return {k: clean(x) for k, x in v.items()}
         return v
@@ -114,6 +129,22 @@ def _without_scraps(text: str):
         return text  # not JSON: model_validate reports it as a ValidationError, like any wrong answer
 
 
+def _trimmed(data, errors: list[dict]) -> bool:
+    """Cut lists that are only too long down to the schema's limit, in place. True when that was every problem, so the
+    answer can be used without asking the model again (a correction round repeats the whole wait)."""
+    if not isinstance(data, dict) or not all(e["type"] == "too_long" and isinstance(e.get("ctx", {}).get("max_length"), int) for e in errors):
+        return False
+    try:
+        for e in errors:
+            node = data
+            for k in e["loc"][:-1]:
+                node = node[k]
+            node[e["loc"][-1]] = node[e["loc"][-1]][: e["ctx"]["max_length"]]
+    except KeyError, IndexError, TypeError:
+        return False
+    return True
+
+
 def structured(
     schema: type[BaseModel],
     system: str,
@@ -121,11 +152,13 @@ def structured(
     *,
     max_tokens: int,
     timeout: float,
+    think: int | None = None,
     rate_limited: str,
     refused: str,
     incomplete: str,
 ) -> tuple[BaseModel, int, int, Decimal]:
-    """One answer that must match `schema`. Returns (parsed answer, input tokens, output tokens, cost in USD)."""
+    """One answer that must match `schema`. Returns (parsed answer, input tokens, output tokens, cost in USD).
+    think: how many tokens a reasoning model may think first (0 = none, None = its default)."""
     sent = [{"role": "system", "content": system + JSON_ONLY}] + [{"role": m["role"], "content": _content(m["content"])} for m in messages]
     body: dict = {
         "model": AI_MODEL,
@@ -134,6 +167,8 @@ def structured(
         "provider": {"require_parameters": True},  # only providers that keep to the schema
         "usage": {"include": True},
     }
+    if think is not None:
+        body["reasoning"] = {"max_tokens": think} if think else {"enabled": False}
     if _has_file(sent):
         body["plugins"] = [{"id": "file-parser", "pdf": {"engine": "pdf-text"}}]  # the free PDF reader
     tin = tout = 0
@@ -151,14 +186,21 @@ def structured(
             raise AIError(refused)
         if reason == "length" or not text.strip():
             raise AIError(incomplete)
+        data = _without_scraps(_json_text(text))
         try:
-            return schema.model_validate(_without_scraps(_json_text(text))), tin, tout, spent
+            return schema.model_validate(data), tin, tout, spent
         except ValidationError as e:
-            if attempt:
-                raise AIError("The AI's answer could not be read. Try again.")
-            problems = json.dumps([{"where": ".".join(map(str, x["loc"])), "problem": x["msg"]} for x in e.errors()[:8]])
-            sent += [
-                {"role": "assistant", "content": text},
-                {"role": "user", "content": f"That answer does not match the response schema: {problems}. Send the corrected JSON object only."},
-            ]
+            errors = e.errors()
+        if _trimmed(data, errors):
+            try:
+                return schema.model_validate(data), tin, tout, spent
+            except ValidationError as e:
+                errors = e.errors()
+        if attempt:
+            raise AIError("The AI's answer could not be read. Try again.")
+        problems = json.dumps([{"where": ".".join(map(str, x["loc"])), "problem": x["msg"]} for x in errors[:8]])
+        sent += [
+            {"role": "assistant", "content": text},
+            {"role": "user", "content": f"That answer does not match the response schema: {problems}. Send the corrected JSON object only."},
+        ]
     raise AssertionError("unreachable")

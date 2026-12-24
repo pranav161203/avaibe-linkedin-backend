@@ -23,6 +23,7 @@ from apps.analytics.services import reports
 from apps.brand.services import knowledge
 from apps.recommendations.services import rules
 from apps.workspace.services import settings_store
+from common.constants.ai import THINK_TOKENS
 from common.exceptions import AIError
 from common.timeutil import now_utc, to_local
 from core.models import Account, AIRun, PageAudience
@@ -33,7 +34,7 @@ DAILY_RUN_LIMIT = 20  # per account per rolling 24 hours, protects against accid
 
 
 class Measure(BaseModel):
-    metric: str = Field(description="The number to watch, in words, e.g. 'Clicks from school leaders' or 'Page visits'")
+    metric: str = Field(description="The number to watch, in words, e.g. 'Clicks from target decision-makers' or 'Page visits'")
     period: str = Field(description="How long to run it before judging, e.g. '4 weeks'")
     target: str = Field(description="What would count as success, in words, e.g. '30+ clicks per post' or '3 demo requests'")
 
@@ -45,7 +46,11 @@ class Idea(BaseModel):
     what: str = Field(description="Concrete action, specific enough to execute this week")
     when: str = Field(description="Timing, in the company's local time and dates, using its industry or business calendar where relevant")
     who: str = Field(description="Target audience segment")
-    why: list[str] = Field(description="Evidence: every point cites numbers from the data provided; leave out any point the data does not support")
+    why: list[str] = Field(
+        min_length=1,
+        max_length=3,
+        description="1-3 points of evidence: every point cites numbers from the data provided; leave out any point the data does not support",
+    )
     novelty: str = Field(description="What makes this creative or different from routine posting")
     boost: str = Field(description="How it can increase relevant outreach, leads or brand strength, and the mechanism")
     risk: str = Field(description="How it could LOWER outreach or backfire, honestly")
@@ -69,9 +74,9 @@ class Idea(BaseModel):
 
 
 class IdeasResult(BaseModel):
-    situation: str = Field(description="2-3 sentence honest read of where the account stands, based on the data")
-    ideas: list[Idea] = Field(description="5 to 8 ideas, varied across types, best first")
-    data_gaps: list[str] = Field(description="Missing information that would make the ideas better")
+    situation: str = Field(description="2-3 sentences (under 70 words): an honest read of where the account stands, based on the data")
+    ideas: list[Idea] = Field(min_length=1, max_length=6, description="5 or 6 ideas, varied across types, best first")
+    data_gaps: list[str] = Field(max_length=5, description="Missing information that would make the ideas better, one short sentence each")
 
 
 SYSTEM = """You are a senior B2B growth and brand strategist for {company}{offer}.
@@ -170,8 +175,8 @@ def build_prompt(account: Account, focus: str | None) -> str:
     brand["competitors"] = competitor_names(account.id) or brand.get("competitors", [])
     ctx = build_context(account)
     parts = [
-        "<brand>\n" + json.dumps(brand, ensure_ascii=False, indent=1) + "\n</brand>",
-        "<account_data>\n" + json.dumps(ctx, ensure_ascii=False, indent=1, default=str) + "\n</account_data>",
+        "<brand>\n" + json.dumps(brand, ensure_ascii=False) + "\n</brand>",
+        "<account_data>\n" + json.dumps(ctx, ensure_ascii=False, default=str) + "\n</account_data>",
     ]
     kb = knowledge.context_block(f"{focus or ''} services projects clients case studies", account.id, limit=6)
     if kb:
@@ -179,7 +184,7 @@ def build_prompt(account: Account, focus: str | None) -> str:
     if focus:
         parts.append(f"<focus>{focus}</focus>\nPrioritise ideas for this focus, but still keep variety.")
     parts.append(
-        "Propose 5-8 creative strategy ideas for this account, best first, at least two of them posts with their full draft_caption. Avoid repeating the rule-based suggestions "
+        "Propose 5-6 creative strategy ideas for this account, best first, at least two of them posts with their full draft_caption. Avoid repeating the rule-based suggestions "
         "already shown; build on them instead. If data is thin, say so in data_gaps and favour experiments that "
         "create evidence."
     )
@@ -192,8 +197,9 @@ def call_ideas(system: str, prompt: str) -> llm.Reply:
         IdeasResult,
         system,
         [{"role": "user", "content": prompt}],
-        max_tokens=16000,
+        max_tokens=10000 + THINK_TOKENS["ideas"],  # up to 6 ideas, some with a full post: about 3,000 tokens
         timeout=480.0,
+        think=THINK_TOKENS["ideas"],
         refused="The AI service declined this request. Rephrase the focus and try again.",
         incomplete="The response was incomplete. Try again with a narrower focus.",
     )

@@ -229,6 +229,7 @@ class PromptTests(TestCase):
             compare.COMPARE_SYSTEM,
             ideas.SYSTEM,
             post_assist.POST_SYSTEM,
+            post_assist.POST_SYSTEM + post_assist.MEDIA_RULES,
             research.RESEARCH_SYSTEM,
             trends.RESEARCH_SYSTEM,
             trends.IDEAS_SYSTEM,

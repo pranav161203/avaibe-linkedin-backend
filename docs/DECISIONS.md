@@ -3,6 +3,16 @@
 Confirmed decisions, newest first. Add one here when the product owner decides something that shapes the code. A
 decision marked **owner** is changed only by the product owner.
 
+## 2026-12-24: The free model thinks little, by feature
+
+The senior developer chose to keep the free OpenRouter model and cut its delay. Measured on a real page: 85-97% of
+its output was silent thinking (Ideas thought until it ran out of room and failed). Each feature now has a thinking
+budget (`THINK_TOKENS` in `common/constants/ai.py`): none for Analyse, Ideas and Trends, a little for Chat (256 tokens,
+so it writes the post instead of asking) and Compare (1,024 tokens: its reasons were weaker without). Answer formats
+carry their list limits, so the model is held to them while writing; an answer that is only too long is trimmed and
+known leftovers are cleaned, instead of a second round that repeats the whole wait. Measured before → after: Chat
+30 → ~15 s, Analyse 60 → 9 s, Compare 120 → 32 s, Ideas failed (371 s) → 79 s, Trends 301 → 54-85 s.
+
 ## 2026-12-21: No call to action (CTA) field
 
 The product owner removed CTA from the app: the `cta` column on posts and planned posts (migration 0049, which deletes

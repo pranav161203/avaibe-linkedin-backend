@@ -84,6 +84,7 @@ def structured(
     max_tokens: int,
     timeout: float = 180.0,
     effort: str | None = None,
+    think: int | None = None,
     fallback: bool = False,
     rate_limited: str = RATE_LIMITED,
     refused: str = "The AI service declined this request. Rephrase it and try again.",
@@ -92,10 +93,19 @@ def structured(
     """One call whose answer must match `schema` (a pydantic model).
     - messages: [{"role", "content"}], content a string or blocks (text, base64 image, base64 PDF document).
     - effort and fallback are Claude's (thinking effort; another model answers if Claude declines); others ignore them.
+    - think: OpenRouter's reasoning budget in tokens (0 = none, None = the model's default); Claude ignores it.
     Raises AIError with a message for the team."""
     if provider() == "openrouter":
         parsed, tin, tout, spent = openrouter.structured(
-            schema, system, messages, max_tokens=max_tokens, timeout=timeout, rate_limited=rate_limited, refused=refused, incomplete=incomplete
+            schema,
+            system,
+            messages,
+            max_tokens=max_tokens,
+            timeout=timeout,
+            think=think,
+            rate_limited=rate_limited,
+            refused=refused,
+            incomplete=incomplete,
         )
         return Reply(parsed, tin, tout, spent)
     parsed, tin, tout = claude.structured(

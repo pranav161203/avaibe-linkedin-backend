@@ -93,7 +93,7 @@ def post_context(account: Account) -> str:
     }
     brand_keys = ("company_summary", "services", "target_segments", "differentiators", "proof_points", "voice", "avoid")
     parts = [
-        "<brand>\n" + json.dumps({k: brand.get(k) for k in brand_keys}, ensure_ascii=False, indent=1) + "\n</brand>",
+        "<brand>\n" + json.dumps({k: brand.get(k) for k in brand_keys}, ensure_ascii=False) + "\n</brand>",
         f"<account>{account.name} ({account.kind})</account>",
         "<competitors>\n" + json.dumps(competitors, ensure_ascii=False) + "\n</competitors>",
         "<this_account_history>\n" + json.dumps(history, ensure_ascii=False, default=str) + "\n</this_account_history>",

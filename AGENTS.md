@@ -138,8 +138,9 @@ avaibe-linkedin-backend/
 │   │   ├── llm.py            THE AI gateway every feature calls: structured() answers, web_brief(), which service
 │   │   │                     (AI_PROVIDER), configured(), model(), cost; Reply and Brief
 │   │   ├── claude.py         Anthropic client (AI_PROVIDER=anthropic): structured calls, web search, pricing
-│   │   ├── openrouter.py     OpenRouter client (AI_PROVIDER=openrouter): converts messages, checks answers against
-│   │   │                     the schema (one correction round), cost from OpenRouter's reply
+│   │   ├── openrouter.py     OpenRouter client (AI_PROVIDER=openrouter): converts messages, thinking budget per feature
+│   │   │                     (THINK_TOKENS), checks answers against the schema (trims, cleans leftovers, else one
+│   │   │                     correction round), cost from OpenRouter's reply
 │   │   ├── services/         ideas, trends, research, post_assist, chat, compare, usage (daily caps, AIRun),
 │   │   │                     background.py (AI runs finish in a thread, a free model takes minutes; the page polls),
 │   │   │                     context.py (company context and fill() placeholders for prompts), news_brief.py

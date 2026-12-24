@@ -12,6 +12,11 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 # The parts of a draft the post assistant can review, picked after clicking Analyse
 ANALYSE_PARTS = ["text", "visual", "timing", "poll"]
 
+# How long a reasoning model on OpenRouter may think before it answers, in tokens, per feature (None = the model's own
+# default; 0 = answer straight away). Thinking was most of the free model's wait: 85-97% of its output, measured
+# 2026-12-24 (Ideas thought until it ran out of room). Claude uses `effort` instead.
+THINK_TOKENS = {"chat": 256, "analyse": 0, "compare": 1024, "ideas": 0, "trends": 0}
+
 # Messages per chat session about a draft; then start a new one (keeps each request small)
 POST_CHAT_MAX_MESSAGES = 20
 

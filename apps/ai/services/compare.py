@@ -7,12 +7,13 @@ in a thread (services/background.py); the page polls GET /ai/runs/<id>.
 import json
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_serializer, field_validator
 
 from apps.ai import llm
 from apps.ai.services import background
 from apps.ai.services.context import fill, post_context
 from apps.ai.services.post_assist import POST_ASSIST_DAILY_LIMIT, post_assist_runs_today
+from common.constants.ai import THINK_TOKENS
 from common.exceptions import AIError
 from core.models import Account, AIRun
 
@@ -25,16 +26,33 @@ class CompareReason(BaseModel):
     )
 
 
+class NextStep(BaseModel):
+    # An object, not a bare string: a free model sometimes writes a list of strings as [", "] (measured 2026-12-24)
+    step: str = Field(description="One concrete thing to do in the next post, in one sentence")
+
+
 class CompareExplanation(BaseModel):
     summary: str = Field(description="Two or three sentences: which post did better on what, and the most likely reason")
-    reasons: list[CompareReason] = Field(description="2-4 reasons, most likely first")
-    try_next: list[str] = Field(description="2-3 concrete things to do in the next post, for the company's target audience")
-    caveats: list[str] = Field(description="What the numbers can't show (small samples, unknown factors). Empty if none")
+    reasons: list[CompareReason] = Field(min_length=1, max_length=4, description="2-4 reasons, most likely first")
+    try_next: list[NextStep] = Field(
+        min_length=1, max_length=3, description="2-3 concrete things to do in the next post, for the company's target audience"
+    )
+    caveats: list[str] = Field(max_length=3, description="What the numbers can't show (small samples, unknown factors). Empty if none")
 
-    @field_validator("try_next", "caveats")
+    @field_validator("try_next", mode="before")
+    @classmethod
+    def _steps(cls, items):
+        # Plain strings (Claude, stored runs, tests) are accepted as steps too
+        return [{"step": x} if isinstance(x, str) else x for x in items] if isinstance(items, list) else items
+
+    @field_validator("try_next")
+    @classmethod
+    def _real_steps(cls, items: list[NextStep]) -> list[NextStep]:
+        return [s for s in items if len(s.step.split()) >= 3]  # drops labels such as "/tip"
+
+    @field_validator("caveats")
     @classmethod
     def _sentences_only(cls, items: list[str]) -> list[str]:
-        # A free model sometimes slips in labels such as "/tip" as items of their own
         return [t for t in items if len(t.split()) >= 3]
 
     @field_validator("reasons", "try_next")
@@ -44,6 +62,10 @@ class CompareExplanation(BaseModel):
         if not items:
             raise ValueError("must not be empty: give at least two")
         return items
+
+    @field_serializer("try_next")
+    def _as_text(self, steps: list[NextStep]) -> list[str]:
+        return [s.step for s in steps]  # the page shows plain sentences
 
 
 COMPARE_SYSTEM = """You are a LinkedIn analyst for {company}{offer}, whose audience is {audience}.
@@ -93,9 +115,10 @@ def _write_comparison(prompt: str) -> background.Done:
         CompareExplanation,
         fill(COMPARE_SYSTEM),
         [{"role": "user", "content": prompt}],
-        max_tokens=16000,  # a free model thinks first and needs the room
+        max_tokens=4000 + THINK_TOKENS["compare"],  # four reasons and tips: about 1,000 tokens
         timeout=300.0,
         effort="medium",
+        think=THINK_TOKENS["compare"],
         fallback=True,
         refused="The AI service declined to compare these posts.",
         incomplete="The response was incomplete. Try again with fewer posts.",
