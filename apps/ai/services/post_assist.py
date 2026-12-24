@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from apps.ai import llm
 from apps.ai.services import background
-from apps.ai.services.context import POST_PARTS, VISUAL_NAME, details_block, draft_block, fill, post_context, timing_block
+from apps.ai.services.context import POST_PARTS, VISUAL_NAME, details_block, draft_block, fill, knowledge_query, post_context, timing_block
 from apps.brand.services import knowledge
 from common.constants.ai import THINK_TOKENS
 from common.exceptions import AIError
@@ -146,7 +146,9 @@ def build_post_prompt(account: Account, draft: dict, instructions: str | None, f
     focus = [f for f in (focus or ["text"]) if f in POST_PARTS]
     fmt = draft.get("format")
     parts = [post_context(account), draft_block(draft)]
-    kb = knowledge.context_block(" ".join(str(draft.get(k) or "") for k in ("topic", "industry", "caption")) + " " + (instructions or ""), account.id)
+    kb = knowledge.context_block(
+        knowledge_query((instructions or "") + " " + " ".join(str(draft.get(k) or "") for k in ("topic", "industry", "caption"))), account.id
+    )
     if kb:
         parts.append(kb)
     if details_block(draft):

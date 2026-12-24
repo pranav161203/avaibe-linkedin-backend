@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 
 from apps.ai import llm
 from apps.ai.services import background, news_brief
-from apps.ai.services.context import fill, search_location, writing_guide
+from apps.ai.services.context import fill, knowledge_query, search_location, writing_guide
 from apps.ai.services.ideas import build_context
 from apps.brand.services import knowledge
 from common.constants.ai import THINK_TOKENS
@@ -160,7 +160,7 @@ def build_ideas_prompt(account: Account, brief: llm.Brief) -> str:
         f"The account's own LinkedIn numbers (for evidence only):\n<untrusted_account_data>{data}</untrusted_account_data>\n\n"
         + writing_guide(account, examples=False)
         + "\n\n"
-        + (knowledge.context_block("services projects clients case studies", account.id, limit=6) + "\n\n")
+        + (knowledge.context_block(knowledge_query("projects clients case studies"), account.id, limit=6) + "\n\n")
         + f"Today is {to_local(now_utc()):%Y-%m-%d} ({local_zone().key}). Give 3-6 brand ideas for {account.name}."
     )
 

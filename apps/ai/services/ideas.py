@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from apps.ai import llm
 from apps.ai.services import background
-from apps.ai.services.context import _round, fill, writing_guide
+from apps.ai.services.context import _round, fill, knowledge_query, writing_guide
 from apps.analytics.services import performance as a
 from apps.analytics.services import reports
 from apps.brand.services import knowledge
@@ -181,7 +181,7 @@ def build_prompt(account: Account, focus: str | None) -> str:
         writing_guide(account),
         "<account_data>\n" + json.dumps(ctx, ensure_ascii=False, default=str) + "\n</account_data>",
     ]
-    kb = knowledge.context_block(f"{focus or ''} services projects clients case studies", account.id, limit=6)
+    kb = knowledge.context_block(knowledge_query(f"{focus or ''} projects clients case studies"), account.id, limit=6)
     if kb:
         parts.append(kb)
     if focus:

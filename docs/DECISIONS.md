@@ -10,7 +10,9 @@ every post follows) and "Example posts" (up to 5 posts the team considers just r
 (Chat, Analyse, Ideas) gets one writing guide: voice, always, avoid, the first language, and the example posts as
 style models. Until the team adds examples, the page's three most-engaged posts with a real caption stand in. Trends
 gets the rules without examples, and Compare gets neither, since it writes no posts. Saved in the brand settings JSON,
-so there's no migration.
+so there's no migration. Knowledge-base lookups also search with the brand's services and audiences, and a word of 4+
+letters matches its longer forms ("automat" finds "automation"). Embeddings were left out: they need a new outside
+service, which the product owner hasn't approved.
 
 ## 2026-12-24: The free model thinks little, by feature
 

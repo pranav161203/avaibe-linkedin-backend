@@ -46,6 +46,13 @@ def fill(prompt: str) -> str:
     return prompt
 
 
+def knowledge_query(text: str) -> str:
+    """What to look up in the company's knowledge base: the request's own words, then the brand's services and
+    audiences, so passages about what the company actually sells still turn up for a short or general request."""
+    brand = settings_store.get("brand")
+    return " ".join([text, *(brand.get("services") or []), *(brand.get("target_segments") or [])])
+
+
 def search_location() -> dict:
     """Where Claude's web search should look from: the first target country and city, in the company's time zone."""
     p = market.profile()

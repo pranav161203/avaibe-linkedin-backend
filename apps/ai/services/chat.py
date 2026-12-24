@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, field_validator
 from apps.ai import llm
 from apps.ai.services import background
 from apps.ai.services import research as web
-from apps.ai.services.context import draft_block, fill, post_context
+from apps.ai.services.context import draft_block, fill, knowledge_query, post_context
 from apps.ai.services.post_assist import attachment_block
 from apps.brand.services import knowledge
 from common.constants.ai import POST_CHAT_MAX_MESSAGES, THINK_TOKENS
@@ -98,7 +98,7 @@ def build_chat_messages(
     # Web research for THIS turn only (if the team switched web search on) goes after the cached part
     web = f"\n\n<untrusted_web_research>\n{web_brief}\n</untrusted_web_research>" if web_brief else ""
     asked = history[-1]["content"] if history and history[-1]["role"] == "user" else ""
-    kb = knowledge.context_block(" ".join(str(draft.get(k) or "") for k in ("topic", "caption")) + " " + str(asked), account.id)
+    kb = knowledge.context_block(knowledge_query(str(asked) + " " + " ".join(str(draft.get(k) or "") for k in ("topic", "caption"))), account.id)
     web += f"\n\n{kb}" if kb else ""
     if not history:
         # First turn: the draft rides along after the cached part
