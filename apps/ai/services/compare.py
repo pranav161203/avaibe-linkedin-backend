@@ -51,7 +51,9 @@ The team compares two to four of its own posts and wants to know why one did bet
 
 Rules:
 - Use only the numbers and facts given. Never invent figures, causes you can't see, or competitor data.
-- Compare like with like: the numbers are all at the same post age. Mention small samples (low impressions) honestly.
+- Compare like with like. When the posts' numbers are at different ages (numbers_at), an older post had longer to
+  collect results: lean on rates (engagement or clicks per impression) over totals and say the comparison is rough.
+  Mention small samples (low impressions) honestly.
 - Look at the hook (first line), topic relevance for {audience}, format, length, hashtags,
   posting day and time ({zone} time; the weekend is {weekend}) and any holiday or event given.
 - Separate reach (impressions) from response (engagement rate, comments): a post can win one and lose the other.
@@ -71,8 +73,12 @@ def compare_posts(account: Account, posts: list[dict], checkpoint: str, typical:
         )
     prompt = (
         post_context(account)
-        + f"\n\nAll numbers are at {checkpoint} after posting. This account's typical post gets "
-        + (f"{round(typical)} impressions at that age." if typical else "an unknown number of impressions at that age.")
+        + (
+            "\n\nThese posts have no common age: each post's numbers are its latest figures, at the age in numbers_at."
+            if checkpoint == "latest"
+            else f"\n\nAll numbers are at {checkpoint} after posting. This account's typical post gets "
+            + (f"{round(typical)} impressions at that age." if typical else "an unknown number of impressions at that age.")
+        )
         + "\n\n"
         + "\n".join(blocks)
         + "\n\nExplain the difference between these posts and what to do next."

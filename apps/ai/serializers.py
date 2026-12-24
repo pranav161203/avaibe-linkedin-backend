@@ -56,7 +56,7 @@ class PostChatSerializer(_DraftSerializer):
 class ComparePostsSerializer(serializers.Serializer):
     account_id = serializers.IntegerField()
     post_ids = serializers.ListField(child=serializers.IntegerField(), min_length=2, max_length=4)
-    checkpoint = choice(CHECKPOINT_HOURS)
+    checkpoint = choice([*CHECKPOINT_HOURS, "latest"])  # latest: posts with no common age, each at its newest figures
 
 
 # ---- responses

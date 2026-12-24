@@ -266,6 +266,17 @@ class ComparePostsAITests(InPlace):
             self.assertEqual(sorted(p["numbers"]["impressions"] for p in seen["posts"]), [40, 300])
             self.assertTrue(all(p["caption"].startswith("Hook") for p in seen["posts"]))
 
+            # no common age: each post's newest figures, labelled with their age
+            from core.models import Snapshot
+
+            Snapshot.objects.create(post=self.posts[0], checkpoint="7d", impressions=900, captured_at=self.posts[0].published_at)
+            Snapshot.objects.filter(post=self.posts[1]).update(checkpoint="6h")
+            with mock.patch("apps.ai.services.compare.compare_posts", side_effect=fake):
+                r = self.client.post("/api/v1/ai/compare-posts", {**body, "checkpoint": "latest"}, format="json")
+            self.assertEqual(r.status_code, 202, r.content)
+            got = sorted((p["numbers_at"], p["numbers"]["impressions"]) for p in seen["posts"])
+            self.assertEqual((seen["checkpoint"], got), ("latest", [("6h", 40), ("7d", 900)]))
+
 
 class PostChatOpeningTests(InPlace):
     def setUp(self):

@@ -23,6 +23,7 @@ from apps.ai.services import ideas as ai_ideas
 from apps.ai.services import post_assist as ai_assist
 from apps.ai.services import trends as ai_trends
 from common.constants.ai import POST_CHAT_MAX_MESSAGES
+from common.constants.posts import CHECKPOINT_HOURS
 from common.errors import fail
 from common.exceptions import AIError
 from common.params import int_param, validate
@@ -201,13 +202,21 @@ def compare_posts(request):
     posts = list(Post.objects.filter(id__in=body["post_ids"], account=account, deleted_on_linkedin_at__isnull=True))
     if len(posts) != len(set(body["post_ids"])):
         fail(404, "One or more posts were not found in this account")
-    snaps = {s.post_id: s for s in Snapshot.objects.filter(post__in=posts, checkpoint=body["checkpoint"])}
-    peers = [
-        s.impressions
-        for s in Snapshot.objects.filter(
-            post__account=account, post__deleted_on_linkedin_at__isnull=True, checkpoint=body["checkpoint"], impressions__isnull=False
-        )
-    ]
+    latest = body["checkpoint"] == "latest"
+    snaps: dict[int, Snapshot] = {}
+    for s in Snapshot.objects.filter(post__in=posts) if latest else Snapshot.objects.filter(post__in=posts, checkpoint=body["checkpoint"]):
+        if s.post_id not in snaps or CHECKPOINT_HOURS[s.checkpoint] > CHECKPOINT_HOURS[snaps[s.post_id].checkpoint]:
+            snaps[s.post_id] = s
+    peers = (
+        []
+        if latest
+        else [
+            s.impressions
+            for s in Snapshot.objects.filter(
+                post__account=account, post__deleted_on_linkedin_at__isnull=True, checkpoint=body["checkpoint"], impressions__isnull=False
+            )
+        ]
+    )
     typical = median(peers) if len(peers) >= 5 else None
     data = []
     for p in posts:
@@ -229,6 +238,7 @@ def compare_posts(request):
                 }
                 if s
                 else None,
+                **({"numbers_at": s.checkpoint if s else None} if latest else {}),
                 "caption": (p.caption or "")[:3000],
             }
         )
