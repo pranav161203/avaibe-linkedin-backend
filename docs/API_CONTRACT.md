@@ -53,6 +53,7 @@ in the same commit as a route change.
 | POST | `/api/v1/company` | signed in, no company | Add your company; you become its owner; its LinkedIn page becomes the first page |
 | PUT | `/api/v1/company` | owner | Change name, website, country, industry, default page |
 | POST | `/api/v1/company/delete` | owner | Delete the company and all its data; you keep your account |
+| GET | `/api/v1/company/setup` | signed in | First steps and which are done, checked live: `{steps: [{key, done}], done, total}`; keys brand, audience, linkedin, knowledge, team |
 | GET | `/api/v1/team` | signed in | Members, owner, admins (invitations: owner only) |
 | POST | `/api/v1/team` | owner | Invite an admin by email |
 | DELETE | `/api/v1/team/<user_id>` | owner | Take an admin out of the company |

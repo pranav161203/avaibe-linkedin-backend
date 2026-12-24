@@ -91,7 +91,7 @@ avaibe-linkedin-backend/
 │   │   │                     allowed_account_ids), throttling.py (@throttled: limits on bursts of writes),
 │   │   │                     cookies.py, client_ip.py (visitor IP behind proxies), middleware.py, admin_backend.py
 │   │   ├── services/         tokens, signin, signups, sessions, invitations, resets, passwords, ratelimit, emails,
-│   │   │                     companies, team, account_deletion, addresses, names (re-exports AuthError from
+│   │   │                     companies, team, setup (first-steps checklist), account_deletion, addresses, names (re-exports AuthError from
 │   │   │                     common/exceptions.py)
 │   │   ├── microsoft.py      MSAL client for Microsoft Entra ID
 │   │   ├── management/commands/  create_owner (first owner of an existing company), grant_staff (/admin access)

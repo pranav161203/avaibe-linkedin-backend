@@ -8,7 +8,7 @@ from rest_framework.response import Response
 from apps.accounts.auth.authentication import without_company
 from apps.accounts.auth.permissions import require_superadmin
 from apps.accounts.serializers import CompanyOutSerializer, CompanySerializer, CompanyUpdateSerializer, DeleteCompanySerializer
-from apps.accounts.services import account_deletion
+from apps.accounts.services import account_deletion, setup
 from apps.accounts.services import companies as company_service
 from common.errors import fail
 from common.params import validate
@@ -42,3 +42,9 @@ def delete_company(request):
     """The super admin deletes the company and everything in it, and keeps their own account."""
     body = validate(DeleteCompanySerializer, request.data)
     return Response(account_deletion.delete_company(request.user.id, body["password"], body["company_name"]))
+
+
+@api_view(["GET"])
+def company_setup(request):
+    """The new company's first steps and which are done (Dashboard checklist)."""
+    return Response(setup.progress(request.user.company_id))
