@@ -77,6 +77,9 @@ class KnowledgeApiTests(TestCase):
         hits = self.client.get("/api/v1/knowledge/search", {"q": "Which schools use the LMS?", "account_id": self.acc.id}).json()["results"]
         self.assertEqual(hits[0]["heading"], "Education")
         self.assertIn('source="About AVAIBE" section="Education"', knowledge.context_block("LMS schools", self.acc.id))
+        # The start of a word finds its longer forms; words too short to be a stem must match whole
+        self.assertEqual(knowledge.search("manag", 1, self.acc.id)[0]["heading"], "Services")
+        self.assertEqual(knowledge.search("em", 5, self.acc.id), [])
 
         r = self.client.put(
             f"/api/v1/knowledge/{sid}", {"title": "About AVAIBE", "content": FAQ + "\n\n## Cloud\n\nWe run DevOps on Azure."}, format="json"

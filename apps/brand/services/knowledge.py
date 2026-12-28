@@ -226,19 +226,27 @@ _STOP = set(
 )
 
 
+MAX_TERMS = 40  # a long draft plus the brand's services: enough words to match on, a query Postgres runs quickly
+PREFIX_MIN = 4  # words this long also match longer forms: "automat" finds "automation", "school" finds "schools"
+
+
 def _terms(text: str) -> list[str]:
     return [w for w in _WORD.findall(text.lower()) if w not in _STOP and len(w) > 1]
+
+
+def _matches(term: str, word: str) -> bool:
+    return word == term or (len(term) >= PREFIX_MIN and word.startswith(term))
 
 
 def search(query: str, limit: int = 5, account_id: int | None = None) -> list[dict]:
     """The chunks that best match `query` among the sources for `account_id`, best first:
     [{source_id, source_title, heading, text, score}]."""
-    terms = _terms(query)
+    terms = list(dict.fromkeys(_terms(query)))[:MAX_TERMS]
     if not terms:
         return []
     chunks = KnowledgeChunk.objects.select_related("source").filter(source__in=for_account(account_id))
     if connection.vendor == "postgresql":
-        rows = _search_postgres(chunks, " ".join(terms), limit)
+        rows = _search_postgres(chunks, terms, limit)
     else:
         rows = _search_simple(chunks, terms, limit)
     return [
@@ -247,11 +255,14 @@ def search(query: str, limit: int = 5, account_id: int | None = None) -> list[di
     ]
 
 
-def _search_postgres(chunks: QuerySet[KnowledgeChunk], q: str, limit: int) -> list[tuple[KnowledgeChunk, float]]:
+def _search_postgres(chunks: QuerySet[KnowledgeChunk], terms: list[str], limit: int) -> list[tuple[KnowledgeChunk, float]]:
     from django.contrib.postgres.search import SearchQuery, SearchRank, SearchVector
 
-    # Any of the words may match ("websearch" syntax with OR); the heading counts more than the body
-    query = SearchQuery(" OR ".join(q.split()), search_type="websearch", config="english")
+    # Any of the words may match, longer ones also as the start of a word (word:*); the heading counts more than the
+    # body. Terms are only letters and digits (_WORD), so the raw query can't be malformed.
+    words = [t.replace("'", "") for t in terms]
+    raw = " | ".join(f"{w}:*" if len(w) >= PREFIX_MIN else w for w in words if w)
+    query = SearchQuery(raw, search_type="raw", config="english")
     vector = SearchVector("heading", weight="A", config="english") + SearchVector("text", weight="B", config="english")
     qs = chunks.annotate(rank=SearchRank(vector, query)).filter(rank__gt=0).order_by("-rank")[:limit]
     return [(c, float(c.rank)) for c in qs]
@@ -263,8 +274,8 @@ def _search_simple(chunks: QuerySet[KnowledgeChunk], terms: list[str], limit: in
         words = _terms(f"{c.heading} {c.heading} {c.text}")  # heading counts twice
         if not words:
             continue
-        hits = sum(words.count(t) for t in set(terms))
-        covered = sum(1 for t in set(terms) if t in words)
+        hits = sum(1 for w in words for t in terms if _matches(t, w))
+        covered = sum(1 for t in terms if any(_matches(t, w) for w in words))
         if hits:
             scored.append((c, covered + hits / len(words)))
     scored.sort(key=lambda x: -x[1])

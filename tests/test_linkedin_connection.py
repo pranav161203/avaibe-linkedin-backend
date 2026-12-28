@@ -379,3 +379,80 @@ class PostFormatTests(TestCase):
         sync_company(acc, StubAPI(), now=now, full=False)
         post.refresh_from_db()
         self.assertEqual(post.format, "video")
+
+
+class DeletedOnLinkedInTests(TestCase):
+    """A post deleted on LinkedIn is marked by the next sync, hidden in the app, and keeps its stored numbers."""
+
+    NOW = datetime(2026, 12, 20, 12, tzinfo=timezone.utc)
+
+    def setUp(self):
+        from core.models import User
+
+        self.acc = make_account(name="Test Co", kind="company", linkedin_urn="urn:li:organization:1")
+        self.items = [self._item(n, days_ago=n) for n in (1, 2, 3, 4)]
+        self.user = User.objects.create_user("owner@test.example", company=self.acc.company)
+
+    def _item(self, n, days_ago):
+        return {
+            "id": f"urn:li:share:{n}",
+            "commentary": f"Post number {n}",
+            "publishedAt": int((self.NOW - timedelta(days=days_ago)).timestamp() * 1000),
+        }
+
+    def _sync(self, items, full=False, now=None):
+        class StubAPI:
+            calls = 0
+            asked: list[str] = []
+
+            def get(self, path, query=""):
+                self.calls += 1
+                self.asked.append(query)
+                return {"elements": items if path == "/rest/posts" else []}
+
+        api = StubAPI()
+        return sync_company(self.acc, api, now=now or self.NOW, full=full), api
+
+    def _shown(self):
+        res = sign_in(APIClient(), self.user).get(f"/api/v1/posts?account_id={self.acc.id}")
+        return sorted(p["post_url"].rsplit(":", 1)[-1].strip("/") for p in res.json())
+
+    def test_a_post_missing_from_linkedin_is_hidden_and_keeps_its_numbers(self):
+        from apps.analytics.services import performance
+        from core.models import Snapshot
+
+        self._sync(self.items)
+        gone = Post.objects.get(linkedin_post_id="urn:li:share:2")
+        kept = Snapshot.objects.filter(post=gone).count()
+        later = self.NOW + timedelta(hours=7)
+        res, api = self._sync([i for i in self.items if i["id"] != "urn:li:share:2"], now=later)
+        gone.refresh_from_db()
+        self.assertEqual((res.posts_deleted, gone.deleted_on_linkedin_at), (1, later))
+        self.assertEqual(self._shown(), ["1", "3", "4"])
+        self.assertNotIn(gone.id, [p.id for p in performance.load_posts(self.acc.id)])
+        self.assertEqual(Snapshot.objects.filter(post=gone).count(), kept)  # no zero numbers saved for it
+        self.assertFalse(any("urn%3Ali%3Ashare%3A2" in q for q in api.asked))  # its numbers aren't asked for
+
+    def test_only_posts_the_listing_covers_and_not_on_an_empty_answer(self):
+        self._sync(self.items)
+        old = Post.objects.get(linkedin_post_id="urn:li:share:4")
+        res, _ = self._sync(self.items[:2])  # a short listing (quick sync): older posts aren't judged
+        self.assertEqual(res.posts_deleted, 0)
+        res, _ = self._sync([])
+        self.assertEqual(res.posts_deleted, 0)
+        old.refresh_from_db()
+        self.assertIsNone(old.deleted_on_linkedin_at)
+
+    def test_a_brand_new_post_is_not_marked_and_a_post_that_comes_back_is_shown_again(self):
+        self._sync(self.items)
+        Post.objects.create(
+            account=self.acc,
+            linkedin_post_id="urn:li:share:9",
+            post_url="https://www.linkedin.com/feed/update/urn:li:share:9/",
+            published_at=self.NOW - timedelta(minutes=10),
+            format="text",
+        )
+        self._sync([i for i in self.items if i["id"] != "urn:li:share:3"])
+        self.assertEqual(self._shown(), ["1", "2", "4", "9"])
+        self._sync(self.items)
+        self.assertEqual(self._shown(), ["1", "2", "3", "4", "9"])

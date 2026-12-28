@@ -232,7 +232,7 @@ carries `company_id`; times are UTC.
 | Clean | `experiment_assignment` | Post or draft in a test | experiment, arm (coin flip), assigned_at |
 | Clean | `lead` | Lead | date, source post, industry, company size, stage, value. No personal details |
 | Features | `post_features` | Post × feature version | length, lines, hashtags, mentions, question, link position, first-line length, local day/hour/slot, holiday, days since last post, posts that week, followers at posting |
-| Features | `post_ai_tags` | Post × prompt version | pillar, topic, hook type, CTA type, tone, bait flags, originality, quality, audience fit |
+| Features | `post_ai_tags` | Post × prompt version | pillar, topic, hook type, tone, bait flags, originality, quality, audience fit |
 | Features | `post_embedding` | Post × model | vector (pgvector) |
 | Results | `post_score` | Post × checkpoint × metric | page median for format and age, ratio, percentile, label, confidence |
 | Results | `post_curve` | Post | curve type, early speed, breakout ratio, half-life |

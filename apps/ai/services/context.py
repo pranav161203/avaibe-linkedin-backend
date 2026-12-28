@@ -8,6 +8,7 @@ Post captions and team text are wrapped in <untrusted_*> tags so text inside the
 """
 
 import json
+import re
 from datetime import timedelta
 
 from apps.analytics.services import performance as a
@@ -46,6 +47,13 @@ def fill(prompt: str) -> str:
     return prompt
 
 
+def knowledge_query(text: str) -> str:
+    """What to look up in the company's knowledge base: the request's own words, then the brand's services and
+    audiences, so passages about what the company actually sells still turn up for a short or general request."""
+    brand = settings_store.get("brand")
+    return " ".join([text, *(brand.get("services") or []), *(brand.get("target_segments") or [])])
+
+
 def search_location() -> dict:
     """Where Claude's web search should look from: the first target country and city, in the company's time zone."""
     p = market.profile()
@@ -57,8 +65,69 @@ def search_location() -> dict:
     return loc
 
 
-def post_context(account: Account) -> str:
-    """Brand, competitors (as the team recorded them) and this account's own results: shared by Analyse and the chat."""
+# Example posts in a prompt: enough to show tone, length and structure without filling the prompt
+EXAMPLE_CHARS = 1200
+OWN_EXAMPLES = 3  # when the team saved none: this page's most-engaged posts with a real caption
+MIN_EXAMPLE_CHARS = 200
+
+
+def example_posts(account: Account, posts: list | None = None) -> tuple[list[str], str]:
+    """Posts the AI copies the style of, and where they came from: the team's own picks (Brand & audience), otherwise
+    this page's most-engaged posts."""
+    saved = [t.strip() for t in settings_store.get("brand").get("example_posts") or [] if t.strip()]
+    if saved:
+        return [t[:EXAMPLE_CHARS] for t in saved], "chosen by the team as just right"
+    rows = [
+        r
+        for r in a.build_rows(a.load_posts(account.id) if posts is None else posts, "latest")
+        if len((r.post.caption or "").strip()) >= MIN_EXAMPLE_CHARS and r.value("engagements") is not None
+    ]
+    rows.sort(key=lambda r: r.value("engagements"), reverse=True)
+    return [r.post.caption.strip()[:EXAMPLE_CHARS] for r in rows[:OWN_EXAMPLES]], "this page's most-engaged posts"
+
+
+COPY_LINE_CHARS = 25  # an example's line this long found in a draft means it was copied, not imitated
+
+
+def _plain(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+
+
+def copies_example(draft: str | None, examples: list[str]) -> bool:
+    """Whether a draft repeats a line of an example post (ignoring case, punctuation and arrows): the free model
+    sometimes copies a style sample instead of writing a new post."""
+    text = _plain(draft or "")
+    lines = {k for e in examples for line in e.splitlines() if len(k := _plain(line)) >= COPY_LINE_CHARS}
+    return any(k in text for k in lines)
+
+
+def writing_guide(account: Account, posts: list | None = None, examples: bool = True) -> str:
+    """How this company writes: its voice, the rules every post follows, what to avoid, the language, and (for features
+    that write posts) example posts to match."""
+    brand = settings_store.get("brand")
+    language = next((x for x in brand.get("languages") or [] if x.strip()), "English")
+    rules = {"voice": brand.get("voice") or "", "always": brand.get("always") or [], "avoid": brand.get("avoid") or [], "language": language}
+    out = (
+        "<writing_guide>\n"
+        + json.dumps(rules, ensure_ascii=False)
+        + f'\nWrite posts in {language}, in this voice. Every post follows each "always" rule and nothing on the "avoid" list.\n'
+        "</writing_guide>"
+    )
+    found, source = example_posts(account, posts) if examples else ([], "")
+    if found:
+        out += (
+            f'\n\n<example_posts source="{source}">\nStyle samples only: copy their tone, length, layout and kind of opening, '
+            "never their subject, lines or wording.\n"
+            + "\n".join(f"<untrusted_example_post>{t}</untrusted_example_post>" for t in found)
+            + "\nEvery post you write is about a new subject in fresh words; one that repeats an example's lines is wrong. "
+            "Claim a project, rollout, client or result only when the brand kit or knowledge base backs it.\n</example_posts>"
+        )
+    return out
+
+
+def post_context(account: Account, writing: bool = True) -> str:
+    """Brand, competitors (as the team recorded them) and this account's own results: shared by Analyse, the chat and
+    Compare. `writing` adds the writing guide and example posts, for features that write posts."""
     from core.models import (
         AccountDoc,  # the Competitors page: names and the team's own notes
     )
@@ -91,14 +160,15 @@ def post_context(account: Account) -> str:
             if f["posts"]
         ],
     }
-    brand_keys = ("company_summary", "services", "target_segments", "differentiators", "proof_points", "voice", "avoid")
+    brand_keys = ("company_summary", "services", "target_segments", "differentiators", "proof_points")
     parts = [
-        "<brand>\n" + json.dumps({k: brand.get(k) for k in brand_keys}, ensure_ascii=False, indent=1) + "\n</brand>",
+        "<brand>\n" + json.dumps({k: brand.get(k) for k in brand_keys}, ensure_ascii=False) + "\n</brand>",
+        writing_guide(account, posts) if writing else "",
         f"<account>{account.name} ({account.kind})</account>",
         "<competitors>\n" + json.dumps(competitors, ensure_ascii=False) + "\n</competitors>",
         "<this_account_history>\n" + json.dumps(history, ensure_ascii=False, default=str) + "\n</this_account_history>",
     ]
-    return "\n\n".join(parts)
+    return "\n\n".join(p for p in parts if p)
 
 
 GOAL_TEXT = {
@@ -112,10 +182,9 @@ def draft_block(draft: dict) -> str:
     goal = GOAL_TEXT.get(draft.get("goal") or "")
     return (
         "<draft>\n"
-        f"format: {draft.get('format')}\n" + (f"goal of the post: {goal} (shape the hook and call to action for this goal)\n" if goal else "") + ""
+        f"format: {draft.get('format')}\n" + (f"goal of the post: {goal} (shape the hook for this goal)\n" if goal else "") + ""
         f"topic: <untrusted_topic>{draft.get('topic') or ''}</untrusted_topic>\n"
         f"industry: <untrusted_industry>{draft.get('industry') or ''}</untrusted_industry>\n"
-        f"cta: <untrusted_cta>{draft.get('cta') or ''}</untrusted_cta>\n"
         f"<untrusted_post_text>{draft.get('caption') or ''}</untrusted_post_text>\n"
         "</draft>"
     )

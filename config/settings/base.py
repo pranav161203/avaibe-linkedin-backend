@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     "apps.publishing",
     "apps.recommendations",
     "apps.leads",
+    "apps.news",
     "apps.ops",
 ]
 

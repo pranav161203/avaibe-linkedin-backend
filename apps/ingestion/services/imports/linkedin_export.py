@@ -10,7 +10,7 @@ What the files do NOT contain, and how that is handled:
   date, and kept out of the hour-by-hour heatmap.
 - Snapshots at fixed ages: each post has one total "as of the export". It is stored as the latest
   checkpoint the post had reached on the export date (7d if 7+ days old), with a note saying so.
-- Topic and CTA: suggested from the caption (core.topics), flagged until someone confirms them.
+- Topic: suggested from the caption (apps.brand.services.topics), flagged until someone confirms it.
 - The format, except for articles and videos: other posts come in as "untagged".
 
 Re-importing a newer export updates the same posts (matched by post link). It never overwrites a
@@ -236,9 +236,8 @@ def _import_posts(account: Account, rows: Iterable[dict[str, Any]], exported_on:
                 time_known=False,
                 format=fmt,
                 topic=s["topic"],
-                topic_suggested=s["topic"] is not None or s["cta"] is not None,
+                topic_suggested=s["topic"] is not None,
                 industry=s["industry"],
-                cta=s["cta"],
                 hashtags=[h.lower() for h in dict.fromkeys(topics.hashtags(caption or ""))],
                 caption=caption,
                 notes=f"{EXPORT_NOTE}. LinkedIn audience setting: {audience}." if audience else f"{EXPORT_NOTE}.",

@@ -28,6 +28,7 @@ API_V1 = [
     path("", include("apps.ai.urls")),
     path("", include("apps.ingestion.urls")),
     path("", include("apps.leads.urls")),
+    path("", include("apps.news.urls")),
 ]
 
 urlpatterns = [

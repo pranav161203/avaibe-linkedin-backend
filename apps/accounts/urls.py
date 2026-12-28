@@ -27,6 +27,7 @@ urlpatterns = [
     path("auth/microsoft", auth.microsoft_login),
     path("company", company.my_company),
     path("company/delete", company.delete_company),
+    path("company/setup", company.company_setup),
     path("team", team.members),
     path("team/<int:user_id>", team.member_detail),
     path("team/<int:user_id>/transfer-ownership", team.transfer_ownership),

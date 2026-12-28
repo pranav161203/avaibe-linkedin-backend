@@ -120,14 +120,26 @@ class BrandSettingsSerializer(serializers.Serializer):
     differentiators = _texts(20, required=False, default=list)
     proof_points = _texts(30, required=False, default=list)
     voice = serializers.CharField(max_length=1000, required=False, default="", allow_blank=True)
+    always = _texts(20, required=False, default=list)  # rules every post follows, e.g. "End with a question"
     avoid = _texts(30, required=False, default=list)
+    example_posts = _texts(5, required=False, default=list)  # posts the team considers just right: the AI's style models
     competitors = _texts(30, required=False, default=list)
     languages = _texts(5, required=False, default=list)
 
     def validate(self, attrs):
-        for name in ("services", "target_segments", "differentiators", "proof_points", "avoid", "competitors", "languages"):
+        for name in (
+            "services",
+            "target_segments",
+            "differentiators",
+            "proof_points",
+            "always",
+            "avoid",
+            "competitors",
+            "languages",
+            "example_posts",
+        ):
             try:
-                attrs[name] = _clean_lines(attrs[name])
+                attrs[name] = _clean_lines(attrs[name], 3000 if name == "example_posts" else 400)
             except serializers.ValidationError as e:
                 raise serializers.ValidationError({name: e.detail}) from None
         return attrs

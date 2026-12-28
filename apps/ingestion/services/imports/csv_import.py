@@ -7,7 +7,7 @@ from common.constants.posts import CHECKPOINT_HOURS, METRIC_FIELDS
 from common.timeutil import now_utc
 from core.models import Post, Snapshot
 
-POST_COLUMNS = ["post_url", "published_at_local", "format", "topic", "industry", "keywords", "cta", "hashtags", "author", "caption"]
+POST_COLUMNS = ["post_url", "published_at_local", "format", "topic", "industry", "keywords", "hashtags", "author", "caption"]
 
 SNAPSHOT_COLUMNS = ["checkpoint", "captured_at_local"] + METRIC_FIELDS
 
@@ -50,7 +50,6 @@ def import_row(row: dict, account_id: int) -> tuple[str, bool]:
             topic=row.get("topic"),
             industry=row.get("industry"),
             keywords=_split(row.get("keywords", "")),
-            cta=row.get("cta"),
             hashtags=_split(row.get("hashtags", ""), on_spaces=True),
             author=row.get("author"),
             caption=row.get("caption") or None,

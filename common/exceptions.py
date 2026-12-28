@@ -11,3 +11,12 @@ class AuthError(Exception):
         self.code = code
         self.message = message
         self.status = status
+
+
+class AIError(Exception):
+    """An AI feature could not answer. The message is shown to the person as-is; `superadmin_detail` names the setting
+    to fix and is shown only to the super admin (apps.accounts.auth.permissions.for_viewer)."""
+
+    def __init__(self, message: str, superadmin_detail: str | None = None):
+        super().__init__(message)
+        self.superadmin_detail = superadmin_detail

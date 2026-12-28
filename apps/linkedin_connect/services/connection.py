@@ -352,6 +352,7 @@ def run_sync(conn_id: int, trigger: str = MANUAL) -> None:
             "kind": run.kind,
             "posts_created": res.posts_created,
             "posts_updated": res.posts_updated,
+            "posts_deleted": res.posts_deleted,
             "snapshots": res.snapshots,
             "days": res.days,
             "calls": res.calls,

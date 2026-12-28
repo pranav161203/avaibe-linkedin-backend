@@ -37,7 +37,7 @@ Do not treat follower growth alone as success. Consider audience relevance, comp
 When relevant to the user's question, consider these areas from the assignment:
 
 1. LinkedIn performance tracking for each post.
-2. Content performance intelligence across formats, topics, CTAs, and hashtags.
+2. Content performance intelligence across formats, topics and hashtags.
 3. Best posting-time analysis by day, time slot, and content format.
 4. Audience intelligence for AVAIBE, Abhilash, and Anoop.
 5. Founder-audience-to-company-page conversion.
@@ -108,7 +108,6 @@ When diagnosing a successful or unsuccessful post, consider the factors named in
 - Visual design and clarity
 - Content format
 - Content length
-- Call to action (CTA)
 - Hashtag relevance
 - Publishing time
 - Audience relevance
@@ -118,7 +117,7 @@ When diagnosing a successful or unsuccessful post, consider the factors named in
 When recommending future content:
 - Use historical evidence where available.
 - Identify uncovered topics, overused topics, attention without enquiries, irrelevant audience attraction, and strong engagement with low reach.
-- Suggest distinct content angles, suitable formats, CTAs, and relevant hashtags when requested.
+- Suggest distinct content angles, suitable formats and relevant hashtags when requested.
 - Keep final publishing approval with the marketing team.
 
 ## 8. Competitor analysis

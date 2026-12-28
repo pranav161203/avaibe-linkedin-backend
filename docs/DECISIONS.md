@@ -3,6 +3,69 @@
 Confirmed decisions, newest first. Add one here when the product owner decides something that shapes the code. A
 decision marked **owner** is changed only by the product owner.
 
+## 2026-12-24: The AI writes like each company, from its own settings
+
+Each company's posts should sound like its own, not like the prompts' authors. Brand & audience adds "Always" (rules
+every post follows) and "Example posts" (up to 5 posts the team considers just right). Every feature that writes
+(Chat, Analyse, Ideas) gets one writing guide: voice, always, avoid, the first language, and the example posts as
+style models. Until the team adds examples, the page's three most-engaged posts with a real caption stand in. Trends
+gets the rules without examples, and Compare gets neither, since it writes no posts. Saved in the brand settings JSON,
+so there's no migration. Knowledge-base lookups also search with the brand's services and audiences, and a word of 4+
+letters matches its longer forms ("automat" finds "automation"). Embeddings were left out: they need a new outside
+service, which the product owner hasn't approved.
+Live checks on the free model (28 Dec): drafts follow the rules and the examples' style, but sometimes copy an
+example's lines. An Ideas draft that repeats an example line of 25+ characters is dropped (the idea stays).
+
+## 2026-12-24: The free model thinks little, by feature
+
+The senior developer chose to keep the free OpenRouter model and cut its delay. Measured on a real page: 85-97% of
+its output was silent thinking (Ideas thought until it ran out of room and failed). Each feature now has a thinking
+budget (`THINK_TOKENS` in `common/constants/ai.py`): none for Analyse, Ideas and Trends, a little for Chat (256 tokens,
+so it writes the post instead of asking) and Compare (1,024 tokens: its reasons were weaker without). Answer formats
+carry their list limits, so the model is held to them while writing; an answer that is only too long is trimmed and
+known leftovers are cleaned, instead of a second round that repeats the whole wait. Measured before → after: Chat
+30 → ~15 s, Analyse 60 → 9 s, Compare 120 → 32 s, Ideas failed (371 s) → 79 s, Trends 301 → 54-85 s.
+
+## 2026-12-21: No call to action (CTA) field
+
+The product owner removed CTA from the app: the `cta` column on posts and planned posts (migration 0049, which deletes
+the stored values), the field on Create post, Data and Compare, the CTA guess at import, the Excel plan's column, the
+"Reuse the CTA style" suggestion, Analyse's call-to-action quick fix and the CTA instructions in the AI prompts.
+
+## 2026-12-21: The AI service can be Claude or a free OpenRouter model
+
+The AI features (ideas, trends, Analyse, the post chat, Ask AI why) no longer call Claude directly: they call one
+gateway, `apps/ai/llm.py`, and `AI_PROVIDER` picks the service: `anthropic` (Claude, the default) or `openrouter`
+(any OpenRouter model, e.g. a free `:free` one, with `AI_API_KEY` and `AI_MODEL`). Prompts, answer schemas, daily
+limits and stored runs (`AIRun`) are the same for both.
+
+- OpenRouter's answers are checked against the same pydantic schemas; a wrong answer is sent back once with what was
+  wrong, then the run fails with a plain message. Costs come from OpenRouter's reply ($0 for free models).
+- Free OpenRouter models can't search the web, so Trends and the chat's research read the latest articles from the
+  News page's sources (`apps/ai/services/news_brief.py`, same rules and budgets as the News page) instead. That costs
+  no AI request, which matters with about 50 free requests a day across the whole site.
+- Free models may keep prompts to improve their models. The prompts carry the company's posts, numbers and brand
+  kit, never personal data (the same rule as for Claude).
+- The setting is for the whole server for now; a per-company choice on Settings → AI can come later.
+
+## 2026-12-16: News page with per-source rules
+
+The News page shows news about the company's topics and market from several free sources, because no single free
+plan is enough. Each plan has different limits (hundreds of requests a day, or a few), so each source has its own
+rules in `common/constants/news.py` (`NEWS_SOURCES`):
+
+- **Publishers' RSS feeds** (no limits) are "live": read when a topic is opened, kept in memory for an hour.
+- **News APIs** (NewsData.io, GNews, Currents, APITube) are "stored": saved in `news_articles` and shared by every
+  company asking for the same topic and countries, asked again only when the saved list is older than the source's
+  refresh interval and its budgets have room (per day, per 30 days, per window, counted from `news_fetches`). A source
+  that answers "limit reached" rests. So even a source allowing one request a day keeps showing its last articles.
+- **Keys stay on the server** and go in request headers, never in addresses (those are logged). The browser never
+  calls a news source; it calls `/api/v1/news`.
+- **GNews's free plan is for development only**: its key stays empty on the live site unless the plan is paid.
+- **GDELT was left out**: it refused requests from our network even when spaced out.
+- **Nothing about the article is copied beyond the headline, link, date, short summary and picture**; the post a person
+  starts from an article keeps the headline and link.
+
 ## 2026-12-11: Access checks that can't be forgotten
 
 - **People without a company** are let in by a marker on each view (`@without_company()`), not by matching URL

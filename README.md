@@ -2,7 +2,7 @@
 
 The Django REST API behind a web app that helps companies grow **relevant reach** on their LinkedIn **company
 pages**: it keeps each page's posts, numbers and audience in our own database, shows what works, suggests what to post
-next, helps write posts with Claude, runs a publishing queue with approval and **Post now**, and logs leads.
+next, helps write posts with AI (Claude or a free OpenRouter model), runs a publishing queue with approval and **Post now**, and logs leads.
 
 The screens are in the separate **avaibe-linkedin-frontend** repository. It calls this API under `/api/v1/`.
 
@@ -11,7 +11,7 @@ code goes. The docs index is [docs/README.md](docs/README.md).
 
 | Part | Stack |
 |---|---|
-| This repo | Python 3.14 · Django 6.1 · Django REST Framework · PostgreSQL (Neon) · Claude · Brevo |
+| This repo | Python 3.14 · Django 6.1 · Django REST Framework · PostgreSQL (Neon) · Claude or OpenRouter · Brevo |
 | Frontend | React · Vite · Tailwind v4 · shadcn/ui · React Query |
 | Hosting | Render (API) · Vercel (frontend) · Neon (database) |
 

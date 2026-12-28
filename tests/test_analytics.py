@@ -33,7 +33,7 @@ class AnalyticsWithImportedPostsTests(TestCase):
 
     def test_every_summary_and_suggestion_runs_on_a_full_history(self):
         """Every report, the rule-based suggestions and Claude's context over varied posts (times, formats, topics,
-        CTAs, clicks), so a broken helper anywhere in them fails here rather than on the live site."""
+        clicks), so a broken helper anywhere in them fails here rather than on the live site."""
         from datetime import datetime, timedelta, timezone
 
         from apps.ai.services import ideas
@@ -47,7 +47,6 @@ class AnalyticsWithImportedPostsTests(TestCase):
                 time_known=True,
                 format=["text", "image", "carousel", "video"][i % 4],
                 topic=["ERP", "LMS", "AI"][i % 3],
-                cta=["Comment ERP", "Book a demo", None][i % 3],
                 hashtags=["#uae"],
                 caption=f"Post {i}",
             )
@@ -71,7 +70,7 @@ class AnalyticsWithImportedPostsTests(TestCase):
         reports.consistency(posts, cp)
         reports.due_snapshots(posts)
         reports.classifications(posts, cp, "impressions")
-        for by in ("topic", "cta", "weekday", "format", "hashtag"):
+        for by in ("topic", "weekday", "format", "hashtag"):
             self.assertTrue(reports.groups(posts, cp, by))
         self.assertTrue(suggestions.build(posts)["suggestions"])
         self.assertTrue(ideas.build_context(self.acc))

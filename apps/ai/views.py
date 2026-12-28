@@ -7,7 +7,7 @@ from rest_framework.response import Response
 
 from apps.accounts.auth.permissions import check_account, for_viewer
 from apps.accounts.auth.throttling import throttled
-from apps.ai import claude
+from apps.ai import llm
 from apps.ai.serializers import (
     AIRunSerializer,
     ComparePostsSerializer,
@@ -16,15 +16,19 @@ from apps.ai.serializers import (
     PostChatSerializer,
     TrendsSerializer,
 )
+from apps.ai.services import background
 from apps.ai.services import chat as ai_chat
 from apps.ai.services import compare as ai_compare
 from apps.ai.services import ideas as ai_ideas
 from apps.ai.services import post_assist as ai_assist
 from apps.ai.services import trends as ai_trends
+from apps.ai.services import usage as ai_usage
 from common.constants.ai import POST_CHAT_MAX_MESSAGES
+from common.constants.posts import CHECKPOINT_HOURS
 from common.errors import fail
+from common.exceptions import AIError
 from common.params import int_param, validate
-from core.models import Account, AIRun, PlannedPost
+from core.models import Account, AIRun
 
 
 def _run_out(r: AIRun) -> dict:
@@ -47,11 +51,13 @@ def ideas(request):
         latest = AIRun.objects.filter(account_id=account_id, kind="ideas", status="ok").first()
         return Response(
             {
-                "configured": claude.configured(),
+                "configured": llm.configured(),
                 "latest": _run_out(latest) if latest else None,
                 "runs_today": ai_ideas.runs_today(Account(id=account_id)),
-                "running": ai_ideas.running(Account(id=account_id)) is not None,  # someone else is generating right now
+                "running": ai_ideas.running(Account(id=account_id)) is not None,  # a run is being written right now
+                "error": background.last_error(account_id, "ideas"),  # the last run failed: why
                 "daily_limit": ai_ideas.DAILY_RUN_LIMIT,
+                "service_left": ai_usage.service_left(),  # the AI service's allowance for the whole site today
             }
         )
 
@@ -60,15 +66,15 @@ def ideas(request):
     focus = (body["focus"] or "").strip() or None
     try:
         run = ai_ideas.generate_ideas(account, focus, user.id)
-    except claude.AIError as e:
+    except AIError as e:
         fail(400, for_viewer(user, str(e), e.superadmin_detail))
-    return Response(_run_out(run), status=201)
+    return Response(_run_out(run), status=202)  # still running: the page polls GET until it's done
 
 
 @throttled("ai")
 @api_view(["GET", "POST"])
 def brand_trends(request):
-    """Brand trends from the web (Claude + web search): read the latest run, or start a new one."""
+    """Brand trends (web search, or the News sources): read the latest run, or start a new one."""
     user = request.user
     if request.method == "GET":
         account_id = int_param(request, "account_id", required=True)
@@ -77,11 +83,14 @@ def brand_trends(request):
         acc = Account(id=account_id)
         return Response(
             {
-                "configured": claude.configured(),
+                "configured": llm.configured(),
+                "web_search": llm.searches_web(),
                 "latest": _run_out(latest) if latest else None,
                 "runs_today": ai_trends.runs_today(acc),
                 "running": ai_trends.running(acc) is not None,
+                "error": background.last_error(account_id, "trends"),
                 "daily_limit": ai_trends.DAILY_LIMIT,
+                "service_left": ai_usage.service_left(),  # the AI service's allowance for the whole site today
             }
         )
 
@@ -89,38 +98,19 @@ def brand_trends(request):
     account = _account(user, body["account_id"])
     try:
         run = ai_trends.find_trends(account, user.id)
-    except claude.AIError as e:
+    except AIError as e:
         fail(400, for_viewer(user, str(e), e.superadmin_detail))
-    return Response(_run_out(run), status=201)
+    return Response(_run_out(run), status=202)
 
 
-@throttled("ai")
-@api_view(["POST"])
-def idea_to_draft(request, run_id: int, index: int):
-    """Create a Publishing draft from a post idea's caption (it still needs approval)."""
-    user = request.user
-    run = AIRun.objects.filter(id=run_id, status="ok").first()
+@api_view(["GET"])
+def ai_run(request, run_id: int):
+    """One AI run, read while the page waits for it: Analyse, Chat and Compare answer 202 and finish in the background."""
+    run = AIRun.objects.filter(id=run_id).first()
     if not run:
-        fail(404, "Ideas not found")
-    check_account(user, run.account_id)
-    items = (run.result or {}).get("ideas", [])
-    if not 0 <= index < len(items):
-        fail(404, "Idea not found")
-    idea = items[index]
-    caption = (idea.get("draft_caption") or "").strip()
-    if not caption:
-        fail(400, "This idea has no draft text")
-    goal = {"leads": "sales", "sales": "sales", "brand": "brand"}.get(
-        idea.get("type") or "", "engagement"
-    )  # Leads isn't a post goal: it counts as Sales
-    p = PlannedPost.objects.create(
-        account_id=run.account_id,
-        caption=caption[:3000],
-        topic=(idea.get("title") or "")[:200] or None,
-        goal=goal,
-        status="draft",
-    )
-    return Response({"planned_id": p.id}, status=201)
+        fail(404, "Not found")
+    check_account(request.user, run.account_id)
+    return Response(_run_out(run))
 
 
 @throttled("ai")
@@ -133,22 +123,23 @@ def post_assist(request):
         check_account(user, account_id)
         return Response(
             {
-                "configured": claude.configured(),
+                "configured": llm.configured(),
                 "runs_today": ai_assist.post_assist_runs_today(Account(id=account_id)),
                 "daily_limit": ai_assist.POST_ASSIST_DAILY_LIMIT,
+                "service_left": ai_usage.service_left(),  # the AI service's allowance for the whole site today
             }
         )
     body = validate(PostAssistSerializer, _form_data(request, ("focus", "details")))
     account = _account(user, body["account_id"])
-    draft = {k: body[k] for k in ("format", "caption", "topic", "industry", "cta", "goal", "scheduled_at", "details", "media_attached")}
+    draft = {k: body[k] for k in ("format", "caption", "topic", "industry", "goal", "scheduled_at", "details", "media_attached")}
     try:
         attachment = _attachment(request)
         run = ai_assist.post_assist(
             account, draft, (body["instructions"] or "").strip() or None, user.id, attachment, list(dict.fromkeys(body["focus"]))
         )
-    except claude.AIError as e:
+    except AIError as e:
         fail(400, for_viewer(user, str(e), e.superadmin_detail))
-    return Response(_run_out(run), status=201)
+    return Response(_run_out(run), status=202)  # still running: the page polls GET ai/runs/<id>
 
 
 @throttled("ai")
@@ -161,22 +152,24 @@ def post_chat(request):
         check_account(user, account_id)
         return Response(
             {
-                "configured": claude.configured(),
+                "configured": llm.configured(),
+                "web_search": llm.searches_web(),
                 "messages_today": ai_chat.post_chat_messages_today(Account(id=account_id)),
                 "daily_limit": ai_chat.POST_CHAT_DAILY_LIMIT,
+                "service_left": ai_usage.service_left(),  # the AI service's allowance for the whole site today
                 "session_limit": POST_CHAT_MAX_MESSAGES,
             }
         )
     body = validate(PostChatSerializer, _form_data(request, json_fields=("messages",)))
     account = _account(user, body["account_id"])
-    draft = {k: body[k] for k in ("format", "caption", "topic", "industry", "cta", "goal")}
+    draft = {k: body[k] for k in ("format", "caption", "topic", "industry", "goal")}
     history = [dict(m) for m in body["messages"]]
     try:
         attachment = _attachment(request)
         run = ai_chat.post_chat(account, draft, history, user.id, attachment, body["web_search"])
-    except claude.AIError as e:
+    except AIError as e:
         fail(400, for_viewer(user, str(e), e.superadmin_detail))
-    return Response(_run_out(run), status=201)
+    return Response(_run_out(run), status=202)
 
 
 def _form_data(request, json_fields: tuple[str, ...] = ()) -> dict:
@@ -211,11 +204,24 @@ def compare_posts(request):
     user = request.user
     body = validate(ComparePostsSerializer, request.data)
     account = _account(user, body["account_id"])
-    posts = list(Post.objects.filter(id__in=body["post_ids"], account=account))
+    posts = list(Post.objects.filter(id__in=body["post_ids"], account=account, deleted_on_linkedin_at__isnull=True))
     if len(posts) != len(set(body["post_ids"])):
         fail(404, "One or more posts were not found in this account")
-    snaps = {s.post_id: s for s in Snapshot.objects.filter(post__in=posts, checkpoint=body["checkpoint"])}
-    peers = [s.impressions for s in Snapshot.objects.filter(post__account=account, checkpoint=body["checkpoint"], impressions__isnull=False)]
+    latest = body["checkpoint"] == "latest"
+    snaps: dict[int, Snapshot] = {}
+    for s in Snapshot.objects.filter(post__in=posts) if latest else Snapshot.objects.filter(post__in=posts, checkpoint=body["checkpoint"]):
+        if s.post_id not in snaps or CHECKPOINT_HOURS[s.checkpoint] > CHECKPOINT_HOURS[snaps[s.post_id].checkpoint]:
+            snaps[s.post_id] = s
+    peers = (
+        []
+        if latest
+        else [
+            s.impressions
+            for s in Snapshot.objects.filter(
+                post__account=account, post__deleted_on_linkedin_at__isnull=True, checkpoint=body["checkpoint"], impressions__isnull=False
+            )
+        ]
+    )
     typical = median(peers) if len(peers) >= 5 else None
     data = []
     for p in posts:
@@ -237,11 +243,12 @@ def compare_posts(request):
                 }
                 if s
                 else None,
+                **({"numbers_at": s.checkpoint if s else None} if latest else {}),
                 "caption": (p.caption or "")[:3000],
             }
         )
     try:
         run = ai_compare.compare_posts(account, data, body["checkpoint"], typical, user.id)
-    except claude.AIError as e:
+    except AIError as e:
         fail(400, for_viewer(user, str(e), e.superadmin_detail))
-    return Response(_run_out(run), status=201)
+    return Response(_run_out(run), status=202)

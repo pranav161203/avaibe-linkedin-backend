@@ -9,6 +9,6 @@ urlpatterns = [
     path("ai/trends", ai.brand_trends),
     path("ai/post-assist", ai.post_assist),
     path("ai/compare-posts", ai.compare_posts),
+    path("ai/runs/<int:run_id>", ai.ai_run),
     path("ai/post-chat", ai.post_chat),
-    path("ai/ideas/<int:run_id>/<int:index>/draft", ai.idea_to_draft),
 ]

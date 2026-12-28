@@ -31,7 +31,7 @@ STOP = set(
 )
 
 
-def _tokens(text: str) -> set[str]:
+def tokens(text: str) -> set[str]:
     # The company's own name is in most of its captions, so it says nothing about what a post is about
     own = set(re.findall(r"[a-z0-9]+", market.profile()["company_name"].lower()))
     out = set()
@@ -60,7 +60,7 @@ def find_similar(account_id: int, queries: list[dict]) -> dict:
     vals = [v for v in impressions.values() if v is not None]
     baseline = median(vals) if vals else None
 
-    docs = [(p, _tokens(_post_text(p))) for p in posts]
+    docs = [(p, tokens(_post_text(p))) for p in posts]
     n = len(docs) or 1
     df: dict[str, int] = {}
     for _, toks in docs:
@@ -76,7 +76,7 @@ def find_similar(account_id: int, queries: list[dict]) -> dict:
     results = {}
     for q in queries:
         topic = (q.get("topic") or topic_for(q.get("text", "")) or "").strip()
-        qt = _tokens(q.get("text", ""))
+        qt = tokens(q.get("text", ""))
         qn = norm(qt)
         matches = []
         for p, pt in docs:

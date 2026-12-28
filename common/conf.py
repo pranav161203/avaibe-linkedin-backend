@@ -46,9 +46,23 @@ UPLOAD_DIR = BASE_DIR / "uploads"
 # it goes through the Vite proxy.
 MS_REDIRECT_URI = os.getenv("MS_REDIRECT_URI", "http://localhost:5173/api/auth/callback")
 
-# ---- Claude (Anthropic API) for AI suggestions. The key stays server-side only.
+# ---- The AI features (apps/ai/llm.py). AI_PROVIDER picks the service: "anthropic" (Claude: ANTHROPIC_API_KEY and
+# CLAUDE_MODEL) or "openrouter" (OpenRouter: AI_API_KEY and AI_MODEL, e.g. a free ":free" model). Keys stay server-side.
+AI_PROVIDER = os.getenv("AI_PROVIDER", "anthropic").strip().lower()
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5-5")
+AI_API_KEY = os.getenv("AI_API_KEY", "").strip()
+AI_MODEL = os.getenv("AI_MODEL", "").strip()
+# Requests a day the AI service allows the whole site, shown as "left today" (the service doesn't report it). Empty:
+# 50 for an OpenRouter ":free" model (its free tier; 1000 once the account has bought $10 of credits), else no limit.
+AI_DAILY_REQUESTS = os.getenv("AI_DAILY_REQUESTS", "").strip()
+
+
+def news_keys() -> dict[str, str]:
+    """The News page's API keys; a source with no key is off (the RSS feeds need none). Server-side only. GNews's free
+    plan is for development and testing: leave GNEWS_API_KEY empty on the live site unless the plan is paid. Read live
+    so tests can switch them."""
+    return {name: os.getenv(f"{name.upper()}_API_KEY", "").strip() for name in ("newsdata", "gnews", "currents", "apitube")}
 
 
 def signup_enabled() -> bool:

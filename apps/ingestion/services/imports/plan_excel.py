@@ -53,7 +53,6 @@ COLUMNS = [
         "Finance operations",
     ),
     ("industry", "Industry", "No", "The industry it speaks to, e.g. Education.", "Trading"),
-    ("cta", "Call to action", "No", "What you ask readers to do, e.g. Comment ERP for the checklist.", "Comment ERP for the checklist"),
     ("article_title", "Article title", "Article only", "The article's headline.", ""),
     ("article_link", "Article link", "Article only", "Full link starting with https://", ""),
     ("poll_question", "Poll question", "Poll only", "Up to 140 characters.", ""),
@@ -95,7 +94,6 @@ EXAMPLES = [
         "caption": "Year-end is close. Is your team still closing the books in spreadsheets?\n\nComment CHECKLIST and we'll send our year-end checklist.\n\n#Finance #Operations",
         "topic": "Finance operations",
         "industry": "Retail",
-        "cta": "Comment CHECKLIST for the checklist",
     },
     {
         "date": "2026-12-03",
@@ -273,7 +271,6 @@ def _check(row: dict) -> tuple[dict | None, list[str]]:
         "caption": caption,
         "topic": _text(row.get("topic")) or None,
         "industry": _text(row.get("industry")) or None,
-        "cta": _text(row.get("cta")) or None,
         "details": {k: v for k, v in details.items() if v is not None},
     }
     return body, []
@@ -297,7 +294,7 @@ def build_template() -> bytes:
     head_font = Font(bold=True, color="FFFFFF")
     head_fill = PatternFill("solid", fgColor="C4482A")
     wrap = Alignment(wrap_text=True, vertical="top")
-    widths = {"date": 13, "time": 11, "format": 12, "goal": 17, "caption": 60, "topic": 20, "industry": 16, "cta": 30}
+    widths = {"date": 13, "time": 11, "format": 12, "goal": 17, "caption": 60, "topic": 20, "industry": 16}
 
     def posts_sheet(ws, rows):
         ws.append([c[1] for c in COLUMNS])

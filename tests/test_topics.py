@@ -1,4 +1,4 @@
-"""Topic, industry and CTA suggestions from captions, using each company's own topics (its market profile)."""
+"""Topic and industry suggestions from captions, using each company's own topics (its market profile)."""
 
 from django.test import TestCase
 
@@ -22,7 +22,6 @@ class TopicTests(TestCase):
         # #UAE in the hashtags alone must not make a post "UAE"
         self.assertNotEqual(topics.suggest_topic("A new image model is out. #UAE #Dubai"), "UAE AI & innovation")
         self.assertEqual(topics.hashtags("Hello #Uae #DigitalMarketing"), ["#Uae", "#DigitalMarketing"])
-        self.assertEqual(topics.suggest("Follow AVAIBE for more")["cta"], "Follow us")
 
     def test_each_company_uses_its_own_topics(self):
         co = Company.objects.create(name="Gulf Clinics", slug="gulf-clinics", country="SA")
@@ -44,11 +43,10 @@ class TopicTests(TestCase):
             co.id,
         )
         market.use_company(co.id)
-        self.assertEqual(topics.suggest("Our new cardiology wing opens today"), {"topic": "Cardiology", "industry": "Healthcare", "cta": None})
+        self.assertEqual(topics.suggest("Our new cardiology wing opens today"), {"topic": "Cardiology", "industry": "Healthcare"})
         self.assertEqual(topics.suggest_topic("A patient's recovery after heart surgery"), "Patient stories")  # opening line wins
         self.assertEqual(topics.suggest_topic("Cardiology, dental care and a 24h pharmacy under one roof"), "Our services")
         self.assertEqual(topics.suggest_topic("Five health habits for winter"), "Health news")  # nothing else matched
-        self.assertEqual(topics.suggest("Follow Gulf Clinics for more tips")["cta"], "Follow us")
 
     def test_topic_keywords_are_checked(self):
         co = Company.objects.create(name="Plain Co", slug="plain-co")

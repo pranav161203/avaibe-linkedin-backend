@@ -200,3 +200,44 @@ class SelfSignupTests(AuthTestCase):
     @override_settings(EMAIL_HOST="")
     def test_needs_a_mail_server_outside_local_development(self):
         self.assertEqual(self.register().status_code, 400)
+
+    def test_second_company_signs_up_sets_up_and_sees_only_its_own(self):
+        """A new customer from sign-up to a set-up company, checked step by step, never seeing AVAIBE's data."""
+        from datetime import datetime, timezone
+
+        from core.models import Post
+
+        self.as_user(self.owner).put("/api/v1/settings/brand", {"company_summary": "AVAIBE secret plan", "services": ["ERP"]}, format="json")
+        c, user = self.signed_up()
+        self.assertEqual(c.post("/api/v1/company", {"name": "New School", "linkedin_url": "new-school"}, format="json").status_code, 201)
+        company = Company.objects.get(name="New School")
+
+        def todo():
+            got = c.get("/api/v1/company/setup").json()
+            self.assertEqual(got["total"], 5)
+            return [s["key"] for s in got["steps"] if not s["done"]]
+
+        self.assertEqual(todo(), ["brand", "audience", "linkedin", "knowledge", "team"])
+        brand = c.get("/api/v1/settings").json()["current"]["brand"]
+        self.assertEqual(brand["company_summary"], "")  # AVAIBE's brand kit isn't shown to another company
+        r = c.put("/api/v1/settings/brand", {**brand, "company_summary": "A school in Riyadh", "services": ["Admissions"]}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(todo(), ["audience", "linkedin", "knowledge", "team"])
+        c.put("/api/v1/settings/brand", {**r.json(), "target_segments": ["Parents"]}, format="json")
+        page = c.get("/api/v1/accounts").json()
+        self.assertEqual([p["name"] for p in page], ["New School"])  # only its own page
+        Post.objects.create(account_id=page[0]["id"], published_at=datetime(2026, 12, 1, tzinfo=timezone.utc), format="text", caption="Hi")
+        self.assertEqual(c.post("/api/v1/knowledge", {"title": "About us", "content": "We teach."}, format="json").status_code, 201)
+        self.assertEqual(todo(), ["team"])
+        self.assertEqual(c.post("/api/v1/team", {"email": "teacher@newschool.test"}, format="json").status_code, 201)
+        self.assertEqual(todo(), [])
+
+        # Each company still sees only its own
+        avaibe = self.as_user(self.owner)
+        self.assertNotIn(page[0]["id"], [p["id"] for p in avaibe.get("/api/v1/accounts").json()])
+        self.assertEqual(avaibe.get(f"/api/v1/posts?account_id={page[0]['id']}").status_code, 404)
+        self.assertEqual(avaibe.get(f"/api/v1/knowledge?account_id={self.acc.id}").json()["sources"], [])
+        self.assertEqual(avaibe.get("/api/v1/settings").json()["current"]["brand"]["company_summary"], "AVAIBE secret plan")
+        self.assertIn("linkedin", [s["key"] for s in avaibe.get("/api/v1/company/setup").json()["steps"] if not s["done"]])
+        self.assertEqual(c.get(f"/api/v1/posts?account_id={self.acc.id}").status_code, 404)
+        self.assertEqual(company.super_admin_id, user.id)

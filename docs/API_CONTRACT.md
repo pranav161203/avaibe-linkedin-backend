@@ -14,7 +14,7 @@ in the same commit as a route change.
 - **Scope:** every route only sees the signed-in person's company. A page (`account_id`) of another company is a 404.
 - **Errors:** `{"detail": "..."}`. Invalid input is 422 with `{"detail": [{"loc": ["field"], "msg": "..."}]}`.
 - **Too many requests:** 429 `{"detail": "Too many requests. Try again in N seconds."}` on sign-in, sign-up and
-  password reset (per network), Claude calls and file imports (per person). Only writes count. Rates:
+  password reset (per network), AI calls and file imports (per person). Only writes count. Rates:
   `DEFAULT_THROTTLE_RATES` in `config/settings/base.py`.
 - **Input** is validated by the DRF serializers in `apps/<app>/serializers.py`.
 
@@ -53,6 +53,7 @@ in the same commit as a route change.
 | POST | `/api/v1/company` | signed in, no company | Add your company; you become its owner; its LinkedIn page becomes the first page |
 | PUT | `/api/v1/company` | owner | Change name, website, country, industry, default page |
 | POST | `/api/v1/company/delete` | owner | Delete the company and all its data; you keep your account |
+| GET | `/api/v1/company/setup` | signed in | First steps and which are done, checked live: `{steps: [{key, done}], done, total}`; keys brand, audience, linkedin, knowledge, team |
 | GET | `/api/v1/team` | signed in | Members, owner, admins (invitations: owner only) |
 | POST | `/api/v1/team` | owner | Invite an admin by email |
 | DELETE | `/api/v1/team/<user_id>` | owner | Take an admin out of the company |
@@ -65,7 +66,7 @@ in the same commit as a route change.
 | Method | Path | Who | What |
 |---|---|---|---|
 | GET | `/api/v1/settings` | signed in | All Settings sections (audience, performance, brand, market...) |
-| GET | `/api/v1/settings/claude` | signed in | Whether Claude is configured, and today's usage |
+| GET | `/api/v1/settings/ai` | signed in | Which AI service is used (provider, model, web search or news), whether it is configured; `today.service` (the service's daily allowance for the whole site: limit, used, left, resets_at) and with `?account_id` `today.page` (each feature's runs for that page against its limit); key hint and usage (this month by feature, runs per day for 30 days, last run) for the super admin |
 | PUT | `/api/v1/settings/<section>` | owner | Save one section |
 | POST | `/api/v1/settings/<section>/reset` | owner | Reset one section to the defaults |
 
@@ -138,16 +139,18 @@ in the same commit as a route change.
 | GET | `/api/v1/suggestions/records` | signed in | Implemented and not-implemented suggestions with before / after numbers |
 | PUT | `/api/v1/suggestions/records/<record_id>` | signed in | The team's verdict on one |
 
-## ai: Claude (`apps/ai`)
+## ai: AI features (`apps/ai`, through `apps/ai/llm.py`)
 
 | Method | Path | Who | What |
 |---|---|---|---|
-| GET, POST | `/api/v1/ai/ideas` | signed in | Last strategy ideas; generate new ones |
-| GET, POST | `/api/v1/ai/trends` | signed in | Last brand trends; generate new ones |
-| POST | `/api/v1/ai/ideas/<run_id>/<index>/draft` | signed in | Turn an idea into a planned draft |
-| GET, POST | `/api/v1/ai/post-assist` | signed in | Claude's review of a draft |
-| GET, POST | `/api/v1/ai/post-chat` | signed in | Chat with Claude about a draft |
-| POST | `/api/v1/ai/compare-posts` | signed in | Compare posts and explain the difference |
+| GET, POST | `/api/v1/ai/ideas` | signed in | Last strategy ideas; generate new ones. POST answers 202 with the run still `running` (it finishes in the background); GET has `running` and `error` (why the last run failed) |
+| GET, POST | `/api/v1/ai/trends` | signed in | Last brand trends; generate new ones, like ideas: 202, then poll GET (`web_search`: false when they come from the News sources) |
+| GET, POST | `/api/v1/ai/post-assist` | signed in | The AI's review of a draft. POST answers 202 with the run `running`; poll `ai/runs/<run_id>` |
+| GET, POST | `/api/v1/ai/post-chat` | signed in | Chat with the AI about a draft (`web_search`: false when research reads the News sources). POST answers 202; poll `ai/runs/<run_id>` |
+| POST | `/api/v1/ai/compare-posts` | signed in | Compare posts and explain the difference (`checkpoint`: a common age, or `latest` when the posts share none: each post's newest figures with their age). Answers 202; poll `ai/runs/<run_id>` |
+| GET | `/api/v1/ai/runs/<run_id>` | signed in | One AI run: `status` running, ok (with `result`) or error (with `error`) |
+
+The GET status of ideas, trends, post-assist and post-chat also returns `service_left`: what the AI service still allows the whole site today (null: no daily limit). The page's own `daily_limit` and the service's allowance both apply.
 
 ## ingestion: imports (`apps/ingestion`)
 
@@ -164,6 +167,13 @@ in the same commit as a route change.
 | GET, POST | `/api/v1/leads` | signed in | The leads log; add a lead |
 | PUT, DELETE | `/api/v1/leads/<lead_id>` | signed in | Edit or delete a lead |
 | POST | `/api/v1/leads/<lead_id>/replied` | signed in | Mark that the team replied |
+
+## news (`apps/news`)
+
+| Method | Path | Who | What |
+|---|---|---|---|
+| GET | `/api/v1/news/topics` | signed in | The News page's topics and the company's market label (null without target countries) |
+| GET | `/api/v1/news?topic=&scope=` | signed in | Up to 60 articles for a topic, `scope` `world` (default) or `market` (the company's target countries); with each source's count, state and last update. Sources are asked only when their rules allow (see apps/news) |
 
 ## Planned (not built yet)
 

@@ -44,7 +44,7 @@ The planned tables of the LinkedIn Intelligence plan (raw / clean / features / r
 
 | Model | Table | One row per | Key columns and rules |
 |---|---|---|---|
-| `Post` | `posts` | Post | account, ref (P-0042), post_url, linkedin_post_id, published_at, format, goal, topic, industry, keywords, cta, hashtags, caption |
+| `Post` | `posts` | Post | account, ref (P-0042), post_url, linkedin_post_id, published_at, format, goal, topic, industry, keywords, hashtags, caption, deleted_on_linkedin_at (set by a sync when the post is gone from LinkedIn: hidden in the app, numbers kept; cleared if it comes back) |
 | `Snapshot` | `snapshots` | Post × checkpoint (1h, 6h, 24h, 48h, 7d) | impressions, members_reached, clicks, reactions, comments, reposts, video_views, poll votes, followers_gained... Nullable: "not recorded" is not zero. Unique (post, checkpoint) |
 | `PostAudience` | `post_audience` | Post × dimension × value | pct. Unique |
 | `Counter` | `core_counter` | Named counter | value (used for P-IDs) |
@@ -68,6 +68,13 @@ The planned tables of the LinkedIn Intelligence plan (raw / clean / features / r
 | Model | Table | One row per | Key columns and rules |
 |---|---|---|---|
 | `Lead` | `leads` | Enquiry | account, received_on, source, post (attribution), company, industry, in_target_market, role, decision_maker, service, stage, value, closed_on, UTM fields, replied_at, qualified. Business facts only, no personal details |
+
+## News (`news.py`) → `news`
+
+| Model | Table | One row per | Key columns and rules |
+|---|---|---|---|
+| `NewsArticle` | `news_articles` | Article from a stored news API, per list | feed_key (hash of topic, scope, countries), provider, topic, scope, countries, url, title, source, published_at, summary, image, fetched_at. Unique (feed_key, provider, url). Public news shared by every company, no company or personal data. Deleted after 30 days |
+| `NewsFetch` | `news_fetches` | Request to a news API | provider, feed_key, fetched_at, ok, articles, note. What the per-day, per-30-days and per-window budgets count. Deleted after 31 days |
 
 ## Suggestions (`suggestions.py`) → `recommendations`
 

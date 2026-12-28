@@ -10,7 +10,7 @@ building toward is in [design/system-architecture.md](design/system-architecture
 Browser (React on Vercel) ──/api/...──▶ Vercel proxy ──▶ Django on Render (gunicorn) ──▶ PostgreSQL on Neon
                                                               │
                                                               ├──▶ LinkedIn Community Management API (apps/linkedin_client)
-                                                              ├──▶ Anthropic Claude (apps/ai/claude.py)
+                                                              ├──▶ AI: Anthropic Claude or OpenRouter (apps/ai/llm.py)
                                                               ├──▶ Microsoft Entra ID (apps/accounts/microsoft.py)
                                                               └──▶ Brevo email (services/email/brevo.py)
 ```
@@ -30,7 +30,7 @@ LinkedIn and Claude call into a separate worker with a PostgreSQL-backed job que
 3. The **view** checks access (`check_account`, `require_superadmin`, `allowed_account_ids`), validates the body with
    `common.params.validate(Serializer, request.data)`, and calls one or more **services**.
 4. The **service** does the work with `core.models` and, when needed, an outside-API client. It raises its own error
-   when the user did something wrong (`AuthError`, `PlannerError`, `LeadError`, `claude.AIError`...).
+   when the user did something wrong (`AuthError`, `PlannerError`, `LeadError`, `AIError`...).
 5. The view returns the result (an output serializer or plain data). `common/errors.py` turns `fail()` calls,
    `AuthError` (`common/exceptions.py`) and DRF errors into `{"detail": ...}` with the right status.
 6. `common/middleware.py` adds `X-Request-ID` and writes one log line per call.
@@ -41,7 +41,7 @@ LinkedIn and Claude call into a separate worker with a PostgreSQL-backed job que
 views, urls                    HTTP: the only layer that sees `request`
 serializers                    what is accepted and returned (DRF)
 services                       business logic; raises its own errors, never HTTP ones
-outside-API clients            apps/linkedin_client, apps/ai/claude.py, apps/accounts/microsoft.py, services/email
+outside-API clients            apps/linkedin_client, apps/ai/claude.py, apps/ai/openrouter.py, apps/accounts/microsoft.py, services/email
 core.models                    the database
 common                         conf, constants, params, errors, exceptions, timeutil, crypto, text
 ```
@@ -124,8 +124,8 @@ Example: `POST /api/v1/posts/<id>/summary`.
 - **Time**: store UTC; dates, "today" and posting slots use the company's time zone and posting hours, set per request
   by `market.use_company()` (`common/timeutil.py`). API fields say `_local`, never a country.
 - **Secrets** only in the environment or `.env` (never committed). New variables go in `.env.example` with a comment.
-- **Tests replace outside APIs** with `mock.patch` on the module function (e.g. `apps.ai.claude.configured`). Tests
-  never call real LinkedIn, Microsoft or Anthropic. `dev_tools/mock_linkedin` is a local LinkedIn stand-in.
+- **Tests replace outside APIs** with `mock.patch` on the module function (e.g. `apps.ai.llm.configured`). Tests
+  never call real LinkedIn, Microsoft, Anthropic or OpenRouter. `dev_tools/mock_linkedin` is a local LinkedIn stand-in.
 - **LinkedIn API version**: pinned in one place; how to upgrade is in [linkedin-api-versions.md](linkedin-api-versions.md).
 
 ## Running and checking

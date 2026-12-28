@@ -46,7 +46,7 @@ Each activity lists who it targets, why it may work, what to do, how to measure 
 ### C. Company page set-up and growth
 | Activity | Target | Why | Measure | Risks / limits |
 |---|---|---|---|---|
-| Page optimisation (About, keywords such as LMS/ERP/UAE/schools, CTA button, location) | All visitors | Turns visits into follows/enquiries | Visit → follow rate, CTA clicks | One-off work, revisit quarterly |
+| Page optimisation (About, keywords such as LMS/ERP/UAE/schools, custom button, location) | All visitors | Turns visits into follows/enquiries | Visit → follow rate, custom button clicks | One-off work, revisit quarterly |
 | **Page follow invitations** (monthly allowance) to *relevant* founder/employee connections | UAE + education connections | Cheapest founder → company conversion | Invites sent vs accepted; UAE share of new followers | Don't invite everyone; credits are limited |
 | Showcase / product page (e.g. the LMS) | Schools specifically | A focused audience for a focused offer | Followers, visits, enquiries from that page | Splits the audience if overdone |
 
