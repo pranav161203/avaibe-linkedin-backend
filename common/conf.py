@@ -53,6 +53,9 @@ ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5-5")
 AI_API_KEY = os.getenv("AI_API_KEY", "").strip()
 AI_MODEL = os.getenv("AI_MODEL", "").strip()
+# Requests a day the AI service allows the whole site, shown as "left today" (the service doesn't report it). Empty:
+# 50 for an OpenRouter ":free" model (its free tier; 1000 once the account has bought $10 of credits), else no limit.
+AI_DAILY_REQUESTS = os.getenv("AI_DAILY_REQUESTS", "").strip()
 
 
 def news_keys() -> dict[str, str]:

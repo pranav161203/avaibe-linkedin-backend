@@ -66,7 +66,7 @@ in the same commit as a route change.
 | Method | Path | Who | What |
 |---|---|---|---|
 | GET | `/api/v1/settings` | signed in | All Settings sections (audience, performance, brand, market...) |
-| GET | `/api/v1/settings/ai` | signed in | Which AI service is used (provider, model, web search or news), whether it is configured; key hint and this month's usage for the super admin |
+| GET | `/api/v1/settings/ai` | signed in | Which AI service is used (provider, model, web search or news), whether it is configured; `today.service` (the service's daily allowance for the whole site: limit, used, left, resets_at) and with `?account_id` `today.page` (each feature's runs for that page against its limit); key hint and usage (this month by feature, runs per day for 30 days, last run) for the super admin |
 | PUT | `/api/v1/settings/<section>` | owner | Save one section |
 | POST | `/api/v1/settings/<section>/reset` | owner | Reset one section to the defaults |
 
@@ -149,6 +149,8 @@ in the same commit as a route change.
 | GET, POST | `/api/v1/ai/post-chat` | signed in | Chat with the AI about a draft (`web_search`: false when research reads the News sources). POST answers 202; poll `ai/runs/<run_id>` |
 | POST | `/api/v1/ai/compare-posts` | signed in | Compare posts and explain the difference (`checkpoint`: a common age, or `latest` when the posts share none: each post's newest figures with their age). Answers 202; poll `ai/runs/<run_id>` |
 | GET | `/api/v1/ai/runs/<run_id>` | signed in | One AI run: `status` running, ok (with `result`) or error (with `error`) |
+
+The GET status of ideas, trends, post-assist and post-chat also returns `service_left`: what the AI service still allows the whole site today (null: no daily limit). The page's own `daily_limit` and the service's allowance both apply.
 
 ## ingestion: imports (`apps/ingestion`)
 

@@ -22,6 +22,7 @@ from apps.ai.services import compare as ai_compare
 from apps.ai.services import ideas as ai_ideas
 from apps.ai.services import post_assist as ai_assist
 from apps.ai.services import trends as ai_trends
+from apps.ai.services import usage as ai_usage
 from common.constants.ai import POST_CHAT_MAX_MESSAGES
 from common.constants.posts import CHECKPOINT_HOURS
 from common.errors import fail
@@ -56,6 +57,7 @@ def ideas(request):
                 "running": ai_ideas.running(Account(id=account_id)) is not None,  # a run is being written right now
                 "error": background.last_error(account_id, "ideas"),  # the last run failed: why
                 "daily_limit": ai_ideas.DAILY_RUN_LIMIT,
+                "service_left": ai_usage.service_left(),  # the AI service's allowance for the whole site today
             }
         )
 
@@ -88,6 +90,7 @@ def brand_trends(request):
                 "running": ai_trends.running(acc) is not None,
                 "error": background.last_error(account_id, "trends"),
                 "daily_limit": ai_trends.DAILY_LIMIT,
+                "service_left": ai_usage.service_left(),  # the AI service's allowance for the whole site today
             }
         )
 
@@ -123,6 +126,7 @@ def post_assist(request):
                 "configured": llm.configured(),
                 "runs_today": ai_assist.post_assist_runs_today(Account(id=account_id)),
                 "daily_limit": ai_assist.POST_ASSIST_DAILY_LIMIT,
+                "service_left": ai_usage.service_left(),  # the AI service's allowance for the whole site today
             }
         )
     body = validate(PostAssistSerializer, _form_data(request, ("focus", "details")))
@@ -152,6 +156,7 @@ def post_chat(request):
                 "web_search": llm.searches_web(),
                 "messages_today": ai_chat.post_chat_messages_today(Account(id=account_id)),
                 "daily_limit": ai_chat.POST_CHAT_DAILY_LIMIT,
+                "service_left": ai_usage.service_left(),  # the AI service's allowance for the whole site today
                 "session_limit": POST_CHAT_MAX_MESSAGES,
             }
         )

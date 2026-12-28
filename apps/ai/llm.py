@@ -21,7 +21,7 @@ from decimal import Decimal
 from pydantic import BaseModel
 
 from apps.ai import claude, openrouter
-from common.conf import AI_MODEL, AI_PROVIDER, CLAUDE_MODEL
+from common.conf import AI_DAILY_REQUESTS, AI_MODEL, AI_PROVIDER, CLAUDE_MODEL
 from common.constants.ai import AI_PROVIDERS
 from common.exceptions import AIError
 
@@ -58,6 +58,17 @@ def configured() -> bool:
 
 def model() -> str:
     return AI_MODEL if provider() == "openrouter" else CLAUDE_MODEL
+
+
+FREE_DAILY_REQUESTS = 50  # OpenRouter's free tier, for ":free" models
+
+
+def daily_requests() -> int | None:
+    """Requests a day the AI service allows the whole site (AI_DAILY_REQUESTS, else 50 for a free OpenRouter model);
+    None when there's no such limit."""
+    if AI_DAILY_REQUESTS.isdigit() and int(AI_DAILY_REQUESTS) > 0:
+        return int(AI_DAILY_REQUESTS)
+    return FREE_DAILY_REQUESTS if provider() == "openrouter" and model().endswith(":free") else None
 
 
 def key_hint() -> str | None:

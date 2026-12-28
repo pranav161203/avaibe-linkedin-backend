@@ -710,3 +710,50 @@ class WritingGuideTests(TestCase):
         self.assertTrue(copies_example("Our lessons:\n→ train the admin team first - not last. They run it.", example))
         self.assertFalse(copies_example("Train teachers early.\n\nTeam AVAIBE", example))  # short lines like a sign-off are fine
         self.assertFalse(copies_example(None, example))
+
+
+class AIUsageTests(TestCase):
+    """Settings → AI and the "left today" counts: the service's allowance for the whole site, each page's limits,
+    and the company's own usage (never another company's)."""
+
+    def setUp(self):
+        from core.models import AIRun, Company
+
+        self.acc = make_account(name="AVAIBE", kind="company")
+        other = make_account(company=Company.objects.create(name="Other Co", slug="other-co"), name="Other", kind="company")
+        for kind, status in (("post_chat", "ok"), ("post_chat", "ok"), ("post_assist", "error"), ("ideas", "ok")):
+            AIRun.objects.create(account=self.acc, kind=kind, status=status, model="m", input_tokens=100, output_tokens=50)
+        AIRun.objects.create(account=other, kind="trends", status="ok", model="m")
+        self.other = other
+        self.client = APIClient()
+        free = mock.patch.multiple("apps.ai.llm", provider=mock.DEFAULT, model=mock.DEFAULT)
+        mocks = free.start()
+        mocks["provider"].return_value, mocks["model"].return_value = "openrouter", "vendor/model:free"
+        self.addCleanup(free.stop)
+
+    def test_left_today_counts_every_run_on_the_site_against_the_free_allowance(self):
+        with as_owner():
+            got = self.client.get(f"/api/v1/settings/ai?account_id={self.acc.id}").json()
+            status = self.client.get(f"/api/v1/ai/post-chat?account_id={self.acc.id}").json()
+            self.assertEqual(self.client.get(f"/api/v1/settings/ai?account_id={self.other.id}").status_code, 404)
+        service = got["today"]["service"]
+        self.assertEqual((service["limit"], service["used"], service["left"]), (50, 5, 45))  # the other company's run counts too
+        self.assertEqual(status["service_left"], 45)
+        page = {f["kind"]: (f["used"], f["limit"]) for f in got["today"]["page"]}
+        self.assertEqual(page["post_chat"], (2, 80))
+        self.assertEqual(page["post_assist"][0], 0)  # a failed run doesn't use the page's limit
+        with mock.patch("apps.ai.llm.AI_DAILY_REQUESTS", "1000"):
+            from apps.ai.services import usage
+
+            self.assertEqual(usage.service_left(), 995)
+
+    def test_owner_sees_usage_by_feature_and_day_for_their_company_only(self):
+        with as_owner():
+            usage = self.client.get("/api/v1/settings/ai").json()["usage"]
+        self.assertEqual((usage["runs"], usage["failed_runs"]), (4, 1))
+        by = {f["kind"]: f for f in usage["by_feature"]}
+        self.assertEqual((by["post_chat"]["runs"], by["post_chat"]["input_tokens"], by["post_assist"]["failed"]), (2, 200, 1))
+        self.assertNotIn("trends", by)  # the other company's run
+        self.assertEqual(len(usage["days"]), 30)
+        self.assertEqual(usage["days"][-1]["runs"], 4)
+        self.assertEqual((usage["last_run"]["kind"], usage["last_run"]["page"]), ("ideas", "AVAIBE"))
