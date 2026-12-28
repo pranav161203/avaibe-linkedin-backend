@@ -8,6 +8,7 @@ Post captions and team text are wrapped in <untrusted_*> tags so text inside the
 """
 
 import json
+import re
 from datetime import timedelta
 
 from apps.analytics.services import performance as a
@@ -85,6 +86,21 @@ def example_posts(account: Account, posts: list | None = None) -> tuple[list[str
     return [r.post.caption.strip()[:EXAMPLE_CHARS] for r in rows[:OWN_EXAMPLES]], "this page's most-engaged posts"
 
 
+COPY_LINE_CHARS = 25  # an example's line this long found in a draft means it was copied, not imitated
+
+
+def _plain(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+
+
+def copies_example(draft: str | None, examples: list[str]) -> bool:
+    """Whether a draft repeats a line of an example post (ignoring case, punctuation and arrows): the free model
+    sometimes copies a style sample instead of writing a new post."""
+    text = _plain(draft or "")
+    lines = {k for e in examples for line in e.splitlines() if len(k := _plain(line)) >= COPY_LINE_CHARS}
+    return any(k in text for k in lines)
+
+
 def writing_guide(account: Account, posts: list | None = None, examples: bool = True) -> str:
     """How this company writes: its voice, the rules every post follows, what to avoid, the language, and (for features
     that write posts) example posts to match."""
@@ -100,8 +116,11 @@ def writing_guide(account: Account, posts: list | None = None, examples: bool = 
     found, source = example_posts(account, posts) if examples else ([], "")
     if found:
         out += (
-            f'\n\n<example_posts source="{source}">\nMatch their tone, length, structure and opening style; never copy their '
-            "facts or wording.\n" + "\n".join(f"<untrusted_example_post>{t}</untrusted_example_post>" for t in found) + "\n</example_posts>"
+            f'\n\n<example_posts source="{source}">\nStyle samples only: copy their tone, length, layout and kind of opening, '
+            "never their subject, lines or wording.\n"
+            + "\n".join(f"<untrusted_example_post>{t}</untrusted_example_post>" for t in found)
+            + "\nEvery post you write is about a new subject in fresh words; one that repeats an example's lines is wrong. "
+            "Claim a project, rollout, client or result only when the brand kit or knowledge base backs it.\n</example_posts>"
         )
     return out
 

@@ -13,6 +13,8 @@ gets the rules without examples, and Compare gets neither, since it writes no po
 so there's no migration. Knowledge-base lookups also search with the brand's services and audiences, and a word of 4+
 letters matches its longer forms ("automat" finds "automation"). Embeddings were left out: they need a new outside
 service, which the product owner hasn't approved.
+Live checks on the free model (28 Dec): drafts follow the rules and the examples' style, but sometimes copy an
+example's lines. An Ideas draft that repeats an example line of 25+ characters is dropped (the idea stays).
 
 ## 2026-12-24: The free model thinks little, by feature
 

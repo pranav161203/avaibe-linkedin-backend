@@ -702,3 +702,11 @@ class WritingGuideTests(TestCase):
         self.assertIn("End with a question", context.post_context(self.acc))
         self.assertNotIn("Our pick", context.post_context(self.acc, writing=False))  # Compare doesn't write posts
         self.assertNotIn("Our pick", context.writing_guide(self.acc, examples=False))  # nor do Trends' angles
+
+    def test_a_draft_that_repeats_an_example_line_counts_as_a_copy(self):
+        from apps.ai.services.context import copies_example
+
+        example = ["3 things we learned:\n\n→ Train the admin team first, not last\n\nTeam AVAIBE"]
+        self.assertTrue(copies_example("Our lessons:\n→ train the admin team first - not last. They run it.", example))
+        self.assertFalse(copies_example("Train teachers early.\n\nTeam AVAIBE", example))  # short lines like a sign-off are fine
+        self.assertFalse(copies_example(None, example))

@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from apps.ai import llm
 from apps.ai.services import background
-from apps.ai.services.context import _round, fill, knowledge_query, writing_guide
+from apps.ai.services.context import _round, copies_example, example_posts, fill, knowledge_query, writing_guide
 from apps.analytics.services import performance as a
 from apps.analytics.services import reports
 from apps.brand.services import knowledge
@@ -246,4 +246,9 @@ def _write_ideas(run: AIRun) -> background.Done:
         for name in ("metric", "period", "target"):
             if not any(c.isalnum() for c in getattr(idea.measure, name)):
                 setattr(idea.measure, name, "")
+    # A draft that repeats an example post's lines is a copy, not a new post: keep the idea, drop the draft
+    examples = example_posts(run.account)[0]
+    for idea in result.ideas:
+        if copies_example(idea.draft_caption, examples):
+            idea.draft_caption = None
     return background.Done(result.model_dump(), reply.input_tokens, reply.output_tokens, reply.cost)
