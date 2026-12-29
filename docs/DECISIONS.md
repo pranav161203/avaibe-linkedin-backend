@@ -10,7 +10,10 @@ Implemented / Later / Not implementing on every card was too much work. The app 
 day/time, format or topic suggestion once later posts follow it (2, 2 and 1 posts); any data-driven suggestion that
 stops appearing was resolved (checklist ticked, leads updated, gap closed). AI ideas never count as resolved just by
 disappearing (a new run replaces them). The rest (brand, outreach, SEO ideas) are marked from a small menu: Mark as
-done or Not for us. Later was dropped from the screens. Tracking says what the app saw; the team still judges whether
+done or Not for us, shown as a visible button on cards the app cannot see (page set-up, ideas that aren't posts).
+Later was dropped from the screens. Page set-up items, once marked, stay closed for good (they no longer come back
+after 90 days); "Post this week" still returns whenever the page goes quiet. A post saved from a brand trend idea
+moves it too. Tracking says what the app saw; the team still judges whether
 it worked.
 
 ## 2026-12-24: The AI writes like each company, from its own settings

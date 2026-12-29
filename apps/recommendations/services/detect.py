@@ -1,6 +1,6 @@
 """Moving suggestions to Tracking by themselves, so the team rarely has to mark them.
 
-- An AI post idea is done when a post is saved from it in Create post (apps/content/views/planner.py → idea_used).
+- An AI post idea or brand trend idea is done when a post is saved from it in Create post (apps/content/views/planner.py → idea_used).
 - A data-driven suggestion that names a slot, format or topic (its `match`, apps/recommendations/services/rules.py)
   is done once enough posts published since it appeared follow it (FOLLOW_POSTS).
 - A data-driven suggestion that stops appearing was resolved: the checklist item was ticked, the leads were updated,
@@ -58,8 +58,9 @@ def mark_done(account_id: int, key: str, title: str, area: str, how: str) -> Non
 
 
 def idea_used(account_id: int, key: str, title: str) -> None:
-    """A post was saved in Create post from an AI idea."""
-    mark_done(account_id, key, title, "content", "A post was saved from this idea in Create post")
+    """A post was saved in Create post from an AI idea (Suggestions) or a brand trend idea (Brand chip)."""
+    area = "brand" if key.startswith("trend:") else "content"
+    mark_done(account_id, key, title, area, "A post was saved from this idea in Create post")
 
 
 def check(account_id: int, shown: list[dict[str, str]]) -> int:

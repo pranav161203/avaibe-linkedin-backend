@@ -146,3 +146,19 @@ class AutoTrackingTests(TestCase):
     def _put_not_for_us(self, key):
         body = {"account_id": self.acc.id, "key": key, "status": "not_implemented", "title": "Tagline", "area": "brand"}
         self.client.put("/api/v1/suggestions/decisions", body, format="json")
+
+
+class PageSetupDecisionTests(TestCase):
+    def test_page_setup_stays_closed_but_post_this_week_comes_back(self):
+        acc = make_account(name="Page", kind="company")
+        old = now_utc() - timedelta(days=suggestion_decisions.DISMISSED_DAYS + 1)
+        for key, status in (
+            ("rule:page:tagline", "implemented"),
+            ("rule:page:button", "not_implemented"),
+            ("rule:page:active", "implemented"),
+            ("rule:timing", "implemented"),
+        ):
+            SuggestionDecision.objects.create(account=acc, key=key, status=status)
+        SuggestionDecision.objects.update(updated_at=old)
+        suggestion_decisions.tidy(acc.id)
+        self.assertEqual(set(SuggestionDecision.objects.values_list("key", flat=True)), {"rule:page:tagline", "rule:page:button"})
