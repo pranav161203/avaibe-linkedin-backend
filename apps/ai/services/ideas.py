@@ -163,6 +163,8 @@ def build_context(account: Account) -> dict:
             "dominant_format_90d": cons["dominant_format_90d"],
         },
         "follower_mix_latest": follower_mix,
+        # Topics whose reach is climbing on the page now (last 30 days against the 30 before)
+        "rising_topics": reports.rising_topics(posts, cp),
         "rule_based_suggestions_already_shown": [s["title"] for s in rules.build(posts)["suggestions"]],
     }
 

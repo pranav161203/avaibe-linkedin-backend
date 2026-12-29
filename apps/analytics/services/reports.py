@@ -20,7 +20,7 @@ from apps.analytics.services.performance import (
     total_of,
 )
 from apps.workspace.services import settings_store
-from common.constants.posts import CHECKPOINT_HOURS, FORMATS
+from common.constants.posts import CHECKPOINT_HOURS, FORMATS, RISING_MIN_CHANGE, RISING_MIN_POSTS
 from common.timeutil import DAYS, as_utc, now_utc, slot_label, slot_labels, to_local
 from core.models import Post
 
@@ -225,6 +225,31 @@ def _trend(cur: float | None, prev: float | None) -> str:
     if change < -t:
         return "declining"
     return "stable"
+
+
+def rising_topics(posts: list[Post], checkpoint: str, days: int = 30, limit: int = 3) -> list[dict[str, Any]]:
+    """Topics whose median impressions per post rose in the last `days` against the `days` before, on the page's own
+    posts: what its LinkedIn audience is warming to now. Each window needs RISING_MIN_POSTS posts on the topic."""
+    now = now_utc()
+    cur = build_rows(posts, checkpoint, since=now - timedelta(days=days), until=now)
+    prev = build_rows(posts, checkpoint, since=now - timedelta(days=2 * days), until=now - timedelta(days=days))
+
+    def medians(rows: list[Row]) -> dict[str, tuple[int, float]]:
+        by: dict[str, list[float]] = defaultdict(list)
+        for r in rows:
+            v = r.value("impressions")
+            if r.post.topic and v is not None:
+                by[r.post.topic].append(v)
+        return {k: (len(v), median(v)) for k, v in by.items() if len(v) >= RISING_MIN_POSTS}
+
+    now_m, before = medians(cur), medians(prev)
+    out = [
+        {"topic": t, "posts": n, "median_impressions": round(m), "before": round(before[t][1]), "change": m / before[t][1] - 1}
+        for t, (n, m) in now_m.items()
+        if t in before and before[t][1] > 0 and m / before[t][1] - 1 >= RISING_MIN_CHANGE
+    ]
+    out.sort(key=lambda x: x["change"], reverse=True)
+    return [{**x, "change": f"{x['change'] * 100:+.0f}%"} for x in out[:limit]]
 
 
 def consistency(posts: list[Post], checkpoint: str) -> dict[str, Any]:

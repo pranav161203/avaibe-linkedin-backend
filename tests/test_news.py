@@ -137,6 +137,13 @@ class MergingTests(SimpleTestCase):
         self.assertEqual(merged[-1]["title"], "Undated")
         self.assertEqual(sum("launch" in a["title"].lower() for a in merged), 1)  # the copy with a summary wins
 
+    def test_feed_articles_are_not_crowded_out_by_newer_api_results(self):
+        older_feed = [_article(f"Feed {i}", f"https://f.example/{i}", f"2026-12-1{i}T10:00:00+00:00") for i in range(3)]
+        newer_api = [_article(f"API {i}", f"https://a.example/{i}", f"2026-12-2{i}T10:00:00+00:00", provider="gnews") for i in range(5)]
+        with mock.patch("apps.news.services.NEWS_MAX_ARTICLES", 4), mock.patch("apps.news.services.NEWS_API_RESERVED", 1):
+            merged = news._merge(newer_api + older_feed)
+        self.assertEqual([a["title"] for a in merged], ["API 4", "Feed 2", "Feed 1", "Feed 0"])  # newest first still
+
     def test_api_searches_quote_anything_but_plain_words(self):
         self.assertEqual(
             news._api_query(["edtech", "e-learning", "learning management system", "AI", "fifth"]),

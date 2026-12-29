@@ -641,19 +641,55 @@ class FreeAIServiceTests(TestCase):
         by_topic = {
             "world": [art("Grade 12 exam results published", "20"), art("Football final tonight", "21")],
             "edtech": [art("Schools adopt AI tutors", "19")],
+            "linkedin": [
+                art("TikTok tests a new shop format", "18"),
+                {**art("LinkedIn adds video to newsletters", "17"), "provider": "rss"},
+                {**art("LinkedIn puzzle answers for today", "16"), "provider": "gnews"},  # a news API result: not first
+            ],
         }
         with (
             mock.patch("apps.ai.llm.provider", return_value="openrouter"),
             mock.patch("apps.ai.services.news_brief.news.topics", return_value={"topics": [{"key": k} for k in by_topic]}),
-            mock.patch("apps.ai.services.news_brief.news.latest", side_effect=lambda key, scope, profile: {"articles": by_topic[key]}),
+            mock.patch("apps.ai.services.news_brief.news.latest", side_effect=lambda key, scope, profile, ask_apis=True: {"articles": by_topic[key]}),
         ):
             brief = research.research(self.acc, {"topic": "Exam season", "caption": "Our exam results dashboard"}, None)
             self.assertIn("Grade 12 exam results published", brief.text)
             self.assertNotIn("Football", brief.text)  # only matching articles when some match
             self.assertEqual((brief.sources[0]["url"], brief.searches, brief.cost), ("https://news.example/20", 0, 0))
-            # Trends take every topic in turn
+            # Trends: news about LinkedIn itself first, then every topic in turn; world headlines are left out
             urls = [s["url"] for s in trends.research_trends(self.acc).sources]
-            self.assertEqual(urls, ["https://news.example/20", "https://news.example/19", "https://news.example/21"])
+            self.assertEqual(urls, ["https://news.example/17", "https://news.example/19", "https://news.example/18", "https://news.example/16"])
+
+    def test_trend_sources_match_links_copied_slightly_differently(self):
+        from apps.ai.services.trends import _link
+
+        self.assertEqual(_link("https://www.news.example/story/?utm_source=x"), _link("http://news.example/story"))
+        self.assertNotEqual(_link("https://news.example/story"), _link("https://news.example/other"))
+
+    def test_news_topics_read_the_target_countries_first(self):
+        from apps.ai.services import news_brief
+
+        calls = []
+
+        def latest(key, scope, profile, ask_apis=True):
+            calls.append((key, scope, ask_apis))
+            return {"articles": [{"title": f"{key} {scope}", "url": f"https://n.example/{key}/{scope}"}]}
+
+        profile = {"target_countries": ["AE"]}
+        with mock.patch("apps.ai.services.news_brief.news.latest", side_effect=latest):
+            self.assertEqual([a["title"] for a in news_brief._target_first({"key": "edtech"}, profile)], ["edtech market", "edtech world"])
+            self.assertEqual(calls[-1], ("edtech", "market", False))  # the local list spends no news API quota
+            self.assertEqual(len(news_brief._target_first({"key": "world", "worldwide_only": True}, profile)), 1)
+            self.assertEqual(len(news_brief._target_first({"key": "edtech"}, {"target_countries": []})), 1)
+
+        world = [
+            {"title": "Global API story", "url": "https://n.example/1", "provider": "gnews"},
+            {"title": "Feed story", "url": "https://n.example/2", "provider": "rss"},
+            {"title": "UAE schools adopt AI", "url": "https://n.example/3", "provider": "gnews"},
+        ]
+        with mock.patch("apps.ai.services.news_brief.news.latest", return_value={"articles": world}):
+            ranked = news_brief._target_first({"key": "edtech", "worldwide_only": True}, profile)
+        self.assertEqual([a["title"] for a in ranked], ["UAE schools adopt AI", "Feed story", "Global API story"])
 
 
 class WritingGuideTests(TestCase):

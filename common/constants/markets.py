@@ -14,14 +14,15 @@ SUN_FRI = [6, 0, 1, 2, 3, 4]
 BRUNEI = [0, 1, 2, 3, 5]  # Friday and Sunday off
 
 # Each country: its name as LinkedIn writes it, its main time zone, currency, work days and main cities (lower case);
-# "aka": other names LinkedIn may use for it in location values; "news_feeds": RSS feeds of its own business and technology news (the News page).
+# "aka": other names LinkedIn may use for it in location values; "news_feeds": RSS feeds of its own business and technology news (the News page);
+# "news_names": short names headlines use for it, e.g. "UAE" (the trend research ranks articles that name the market first).
 COUNTRIES: dict[str, dict] = {
     "AE": {"name": "United Arab Emirates", "time_zone": "Asia/Dubai", "currency": "AED", "work_days": MON_FRI,
-           "cities": ["dubai", "abu dhabi", "sharjah", "ajman", "ras al khaimah", "fujairah", "umm al quwain", "al ain"],
+           "cities": ["dubai", "abu dhabi", "sharjah", "ajman", "ras al khaimah", "fujairah", "umm al quwain", "al ain"], "news_names": ["uae", "emirati"],
            "news_feeds": ["https://www.thenationalnews.com/arc/outboundfeeds/rss/category/business/?outputType=xml",
                           "https://www.thenationalnews.com/arc/outboundfeeds/rss/category/business/technology/?outputType=xml"]},
     "SA": {"name": "Saudi Arabia", "time_zone": "Asia/Riyadh", "currency": "SAR", "work_days": SUN_THU,
-           "cities": ["riyadh", "jeddah", "dammam", "mecca", "medina", "khobar", "dhahran"]},
+           "cities": ["riyadh", "jeddah", "dammam", "mecca", "medina", "khobar", "dhahran"], "news_names": ["saudi", "ksa"]},
     "QA": {"name": "Qatar", "time_zone": "Asia/Qatar", "currency": "QAR", "work_days": SUN_THU,
            "cities": ["doha", "al rayyan", "lusail", "al wakrah"]},
     "KW": {"name": "Kuwait", "time_zone": "Asia/Kuwait", "currency": "KWD", "work_days": SUN_THU,
