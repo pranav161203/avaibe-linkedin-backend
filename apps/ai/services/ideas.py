@@ -24,6 +24,7 @@ from apps.brand.services import knowledge
 from apps.recommendations.services import rules
 from apps.workspace.services import settings_store
 from common.constants.ai import THINK_TOKENS
+from common.constants.publishing import PLANNED_FORMATS
 from common.exceptions import AIError
 from common.timeutil import now_utc, to_local
 from core.models import Account, AIRun, PageAudience
@@ -64,6 +65,15 @@ class Idea(BaseModel):
     confidence_reason: str
     effort: Literal["low", "medium", "high"]
     measure: Measure
+    # A post idea's format and topic: the Suggestions page shows which proven levers (rules.py) the idea follows and
+    # opens Create post with them filled in
+    # Plain text, not a fixed list: a format the schema refused would cost a correction round (_write_ideas keeps
+    # only the formats Create post has)
+    format: str | None = Field(default=None, description="For type 'post' only: one of text, image, carousel, video, article, poll; otherwise null")
+    topic: str | None = Field(
+        default=None,
+        description="For type 'post' only: its topic, written exactly as in the topics data when it is one of them; otherwise null",
+    )
     draft_caption: str | None = Field(
         default=None,
         description=(
@@ -129,6 +139,7 @@ def build_context(account: Account) -> dict:
         }
 
     cons = reports.consistency(posts, cp)
+    suggested = rules.build(posts)
     latest_followers = PageAudience.objects.filter(account=account, audience="followers").order_by("-as_of").values_list("as_of", flat=True).first()
     follower_mix = None
     if latest_followers:
@@ -163,7 +174,16 @@ def build_context(account: Account) -> dict:
             "dominant_format_90d": cons["dominant_format_90d"],
         },
         "follower_mix_latest": follower_mix,
-        "rule_based_suggestions_already_shown": [s["title"] for s in rules.build(posts)["suggestions"]],
+        "rule_based_suggestions_already_shown": [s["title"] for s in suggested["suggestions"]],
+        # The slot (any format), format and topic that clearly beat the typical post on this page
+        "proven": {
+            k: {
+                **{f: v for f, v in lever.items() if f in ("day", "slot", "name", "topic", "posts")},
+                "reach_vs_typical_post": f"{lever['lift'] * 100:+.0f}%",
+            }
+            for k, lever in (suggested["levers"] or {}).items()
+            if lever
+        },
     }
 
 
@@ -187,7 +207,9 @@ def build_prompt(account: Account, focus: str | None) -> str:
     if focus:
         parts.append(f"<focus>{focus}</focus>\nPrioritise ideas for this focus, but still keep variety.")
     parts.append(
-        "Propose 5-6 creative strategy ideas for this account, best first, at least two of them posts with their full draft_caption. Avoid repeating the rule-based suggestions "
+        "Propose 5-6 creative strategy ideas for this account, best first, at least two of them posts with their full draft_caption (the whole post, never null). "
+        "Give every post idea its format and topic as well. Where 'proven' names a format or "
+        "topic that clearly beats the typical post, use it in some of the post ideas. Avoid repeating the rule-based suggestions "
         "already shown; build on them instead. If data is thin, say so in data_gaps and favour experiments that "
         "create evidence."
     )
@@ -250,5 +272,8 @@ def _write_ideas(run: AIRun) -> background.Done:
     examples = example_posts(run.account)[0]
     for idea in result.ideas:
         if copies_example(idea.draft_caption, examples):
+            log.warning("Idea run %s: a draft repeated an example post and was dropped", run.id)
             idea.draft_caption = None
+        fmt = (idea.format or "").strip().lower()
+        idea.format = fmt if fmt in PLANNED_FORMATS else None
     return background.Done(result.model_dump(), reply.input_tokens, reply.output_tokens, reply.cost)

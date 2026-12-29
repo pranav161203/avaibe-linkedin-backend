@@ -127,7 +127,7 @@ in the same commit as a route change.
 | Method | Path | Who | What |
 |---|---|---|---|
 | GET | `/api/v1/analytics/overview` | signed in | KPIs against the previous period, best posts, formats, audience |
-| GET | `/api/v1/analytics/suggestions` | signed in | Rule-based suggestions with evidence and confidence |
+| GET | `/api/v1/analytics/suggestions` | signed in | Rule-based suggestions with evidence and confidence; `levers`: the slot (with `next_at`, its next local start), format and topic that beat the typical post by 10%+, or null |
 | POST | `/api/v1/analytics/similar-posts` | signed in | Past posts most like a draft, with their results |
 | GET | `/api/v1/analytics/due-snapshots` | signed in | Snapshots that are due to be recorded |
 
@@ -135,16 +135,16 @@ in the same commit as a route change.
 
 | Method | Path | Who | What |
 |---|---|---|---|
-| GET, PUT | `/api/v1/suggestions/decisions` | signed in | The team's decision per suggestion (done / not for us; `later` is still accepted) |
+| GET, PUT | `/api/v1/suggestions/decisions` | signed in | The team's decision per suggestion (done / removed; `later` is still accepted) |
 | POST | `/api/v1/suggestions/check` | signed in | The data-driven suggestions on the page now (`items`: key, title, area); moves the followed or no-longer-shown ones to Tracking, answers `moved` |
-| GET | `/api/v1/suggestions/records` | signed in | Done and not-for-us suggestions with before / after numbers; `how` says what the app saw when it moved one by itself |
+| GET | `/api/v1/suggestions/records` | signed in | Done and removed suggestions with before / after numbers; `how` says what the app saw when it moved one by itself |
 | PUT | `/api/v1/suggestions/records/<record_id>` | signed in | The team's verdict on one |
 
 ## ai: AI features (`apps/ai`, through `apps/ai/llm.py`)
 
 | Method | Path | Who | What |
 |---|---|---|---|
-| GET, POST | `/api/v1/ai/ideas` | signed in | Last strategy ideas; generate new ones. POST answers 202 with the run still `running` (it finishes in the background); GET has `running` and `error` (why the last run failed) |
+| GET, POST | `/api/v1/ai/ideas` | signed in | Last strategy ideas (a post idea also has `format` and `topic`); generate new ones. POST answers 202 with the run still `running` (it finishes in the background); GET has `running` and `error` (why the last run failed) |
 | GET, POST | `/api/v1/ai/trends` | signed in | Last brand trends; generate new ones, like ideas: 202, then poll GET (`web_search`: false when they come from the News sources) |
 | GET, POST | `/api/v1/ai/post-assist` | signed in | The AI's review of a draft. POST answers 202 with the run `running`; poll `ai/runs/<run_id>` |
 | GET, POST | `/api/v1/ai/post-chat` | signed in | Chat with the AI about a draft (`web_search`: false when research reads the News sources). POST answers 202; poll `ai/runs/<run_id>` |

@@ -3,15 +3,25 @@
 Confirmed decisions, newest first. Add one here when the product owner decides something that shapes the code. A
 decision marked **owner** is changed only by the product owner.
 
+## 2026-12-29: Best time, format and topic live on Content's post ideas, not as Posting cards
+
+Cards like "Schedule posts on Friday 2-4 PM", "Use more article posts" and "More posts on <topic>" only reported a
+finding; the Content tab's AI post ideas already act on the same numbers. These three are now "levers"
+(`rules.build()["levers"]`, 10%+ over the typical post): the AI gets them and gives each post idea a format and topic,
+each idea shows which levers it follows with their numbers, and Create post opens with the next best slot, the format
+and the topic filled in. Posting keeps only habit advice that no single post covers (how often, a topic to rethink,
+reliance on one format, a posting-time test, a drop in reach). A drop in reach now needs 5+ posts in each 30-day
+window (one weak post used to set it off as High priority). The "Performance data" tag and "% supporting posts" chip
+were dropped from the cards.
+
 ## 2026-12-29: Suggestions move to Tracking by themselves
 
 Implemented / Later / Not implementing on every card was too much work. The app now sees most of it
-(`apps/recommendations/services/detect.py`): an AI post idea is done when a post is saved from it in Create post; a
-day/time, format or topic suggestion once later posts follow it (2, 2 and 1 posts); any data-driven suggestion that
+(`apps/recommendations/services/detect.py`): an AI post idea is done when a post is saved from it in Create post; any data-driven suggestion that
 stops appearing was resolved (checklist ticked, leads updated, gap closed). AI ideas never count as resolved just by
-disappearing (a new run replaces them). The rest (brand, outreach, SEO ideas) are marked from a small menu: Mark as
-done or Not for us, shown as a visible button on cards the app cannot see (page set-up, ideas that aren't posts).
-Later was dropped from the screens. Page set-up items, once marked, stay closed for good (they no longer come back
+disappearing (a new run replaces them). The rest (page set-up, brand, outreach, SEO ideas) have a filled Mark as done
+button. Every card has a bin icon to remove one that doesn't apply (with Undo; kept in Tracking as Removed). Later and
+the "Not for us" wording were dropped from the screens. Page set-up items, once marked, stay closed for good (they no longer come back
 after 90 days); "Post this week" still returns whenever the page goes quiet. A post saved from a brand trend idea
 moves it too. Tracking says what the app saw; the team still judges whether
 it worked.

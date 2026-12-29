@@ -5,7 +5,7 @@ of what was decided is kept separately (apps/recommendations/services/tracking.p
 - Implemented: kept DONE_DAYS. After that the row goes, so if the problem still exists the suggestion comes back
   (e.g. "Post on the page this week" weeks later). If it was really fixed, the rule no longer fires anyway.
 - Not implemented: kept DISMISSED_DAYS, then the suggestion may be offered again.
-- Page set-up items (tagline, custom button...) are one-time changes on LinkedIn: once done or not for us, they stay
+- Page set-up items (tagline, custom button...) are one-time changes on LinkedIn: once done or removed, they stay
   closed for good. "Post this week" (page:active) is not one of them: it comes back whenever the page goes quiet.
 - Claude ideas and brand trends: only the latest run is shown, so decisions on older runs are removed.
 """

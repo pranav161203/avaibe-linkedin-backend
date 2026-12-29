@@ -316,15 +316,33 @@ class SuggestionEvidenceTests(TestCase):
 
         return {s["id"]: s for s in suggestions.build(analytics.load_posts(self.acc.id))["suggestions"]}
 
+    def _levers(self):
+        from apps.recommendations.services import rules as suggestions
+
+        return suggestions.build(analytics.load_posts(self.acc.id))["levers"]
+
+    def test_next_slot_start_is_ahead(self):
+        from datetime import datetime
+
+        from common.timeutil import next_slot_start, now_utc
+
+        at = datetime.fromisoformat(next_slot_start("Friday", "2-4 PM"))
+        self.assertEqual((at.strftime("%A"), at.hour), ("Friday", 14))
+        self.assertGreater(at, now_utc())
+        self.assertIsNone(next_slot_start("Friday", "No such slot"))
+        skipped = datetime.fromisoformat(next_slot_start("Friday", "2-4 PM", skip=lambda d: d == at.date()))
+        self.assertEqual((skipped - at).days, 7)  # a holiday on that Friday: the one after
+
     def test_no_format_winner_before_the_baseline(self):
         for i in range(3):
             self._add(40 + i, "image", 1000)
             self._add(50 + i, "text", 200)
-        self.assertNotIn("format", self._ids())  # 6 posts: under the 8-post baseline
+        self.assertIsNone(self._levers()["format"])  # 6 posts: under the 8-post baseline
 
         for i in range(6):
             self._add(60 + i, "text", 200)
-        self.assertIn("format", self._ids())
+        self.assertEqual(self._levers()["format"]["format"], "image")
+        self.assertNotIn("format", self._ids())  # a lever for Content's post ideas, not a card of its own
 
     def test_high_confidence_needs_ten_posts(self):
         from apps.recommendations.services.rules import _confidence
@@ -334,8 +352,11 @@ class SuggestionEvidenceTests(TestCase):
 
     def test_drop_in_reach_shows_its_numbers(self):
         for i in range(4):
-            self._add(35 + i * 5, "text", 1000)
-            self._add(10 + i * 5, "text", 400)
+            self._add(36 + i * 4, "text", 1000)
+            self._add(8 + i * 4, "text", 400)
+        self.assertNotIn("decline", self._ids())  # 4 posts a window: too few to call it a drop
+        self._add(52, "text", 1000)
+        self._add(24, "text", 400)
         why = " ".join(self._ids()["decline"]["why"])
-        self.assertIn("median 400 impressions per post across 4 posts", why)
-        self.assertIn("1,000 across 4 posts (-60%)", why)
+        self.assertIn("median 400 impressions per post across 5 posts", why)
+        self.assertIn("1,000 across 5 posts (-60%)", why)

@@ -2,7 +2,6 @@
 and the team's verdict."""
 
 from datetime import timedelta
-from unittest.mock import patch
 
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -116,19 +115,6 @@ class AutoTrackingTests(TestCase):
             self.assertEqual(SuggestionDecision.objects.get(key="ai:12:0").status, "implemented")
             # A bad key is refused rather than saved half-way
             self.assertEqual(self.client.post("/api/v1/planner", {**body, "suggestion_key": "x"}, format="json").status_code, 422)
-
-    def test_a_suggestion_followed_by_later_posts_is_done(self):
-        rules = {"suggestions": [{"id": "topic-more", "match": {"topic": "AI"}}]}
-        with as_owner(), patch("apps.recommendations.services.detect.rules.build", return_value=rules):
-            self.assertEqual(self._check("rule:topic-more").json(), {"moved": 0})  # first seen now
-            Post.objects.create(account=self.acc, post_url="https://x/old", published_at=now_utc() - timedelta(days=3), topic="AI")
-            self.assertEqual(self._check("rule:topic-more").json(), {"moved": 0})  # a post from before it appeared doesn't count
-            Post.objects.create(account=self.acc, post_url="https://x/new", published_at=now_utc() + timedelta(seconds=1), topic="AI")
-            self.assertEqual(self._check("rule:topic-more").json(), {"moved": 1})
-            [r] = self._records()
-            self.assertEqual((r["key"], r["status"]), ("rule:topic-more", "implemented"))
-            self.assertEqual(r["how"], "1 post since has followed it")
-            self.assertEqual(self._check("rule:topic-more").json(), {"moved": 0})  # decided: not again
 
     def test_a_suggestion_the_data_no_longer_shows_is_resolved(self):
         with as_owner():
