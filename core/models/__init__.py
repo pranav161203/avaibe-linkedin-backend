@@ -32,7 +32,7 @@ from core.models.posts import (
     next_post_ref,
 )
 from core.models.publishing import PlannedPost
-from core.models.suggestions import SuggestionDecision, SuggestionRecord
+from core.models.suggestions import SuggestionDecision, SuggestionRecord, SuggestionSeen
 from core.models.users import User, UserManager
 
 __all__ = [
@@ -65,6 +65,7 @@ __all__ = [
     "Snapshot",
     "SuggestionDecision",
     "SuggestionRecord",
+    "SuggestionSeen",
     "SyncRun",
     "User",
     "UserManager",

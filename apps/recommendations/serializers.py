@@ -15,6 +15,19 @@ class DecisionSerializer(serializers.Serializer):
     area = serializers.CharField(max_length=30, allow_blank=True, trim_whitespace=False, required=False, default="")
 
 
+class ShownSuggestionSerializer(serializers.Serializer):
+    key = SuggestionKeyField()
+    title = serializers.CharField(max_length=300, trim_whitespace=False)
+    area = serializers.CharField(max_length=30, allow_blank=True, trim_whitespace=False, required=False, default="")
+
+
+class CheckSerializer(serializers.Serializer):
+    """The suggestions on the page now, for the app to see which were followed or resolved"""
+
+    account_id = serializers.IntegerField()
+    items = ShownSuggestionSerializer(many=True, max_length=300)
+
+
 class VerdictSerializer(serializers.Serializer):
     verdict = choice(VERDICTS, required=False, allow_null=True, default=None)  # None clears it
     note = serializers.CharField(max_length=500, allow_blank=True, trim_whitespace=False, required=False, default="")

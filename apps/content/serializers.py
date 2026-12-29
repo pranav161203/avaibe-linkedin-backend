@@ -17,7 +17,7 @@ from common.constants.posts import AUDIENCE_DIMENSIONS, CHECKPOINT_HOURS, FORMAT
 from common.constants.publishing import AUTO_PUBLISH_LATE_MINUTES, CAROUSEL_THEMES, PLANNED_FORMATS, POLL_DURATIONS
 from common.fields import URL_PATTERN
 from common.params import flatten_errors
-from common.serializer_fields import IsoDateTimeField, LocalDateTimeField, OptionalTextField, StrictSerializer, choice
+from common.serializer_fields import IsoDateTimeField, LocalDateTimeField, OptionalTextField, StrictSerializer, SuggestionKeyField, choice
 from common.text import normalise_hashtags
 from common.timeutil import as_utc, slot_label, to_local
 from core.models import PlannedPost, Post, Snapshot
@@ -167,6 +167,8 @@ class PlannedPostInSerializer(serializers.Serializer):
     topic = OptionalTextField(200)
     industry = OptionalTextField(200)
     keywords = _text_list()
+    # The AI idea the post was started from (Suggestions → Create post), so the idea moves to Tracking; not stored
+    suggestion_key = SuggestionKeyField(required=False)
 
     def validate(self, attrs):
         details = attrs.get("details") or {}

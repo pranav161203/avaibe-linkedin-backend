@@ -3,6 +3,16 @@
 Confirmed decisions, newest first. Add one here when the product owner decides something that shapes the code. A
 decision marked **owner** is changed only by the product owner.
 
+## 2026-12-29: Suggestions move to Tracking by themselves
+
+Implemented / Later / Not implementing on every card was too much work. The app now sees most of it
+(`apps/recommendations/services/detect.py`): an AI post idea is done when a post is saved from it in Create post; a
+day/time, format or topic suggestion once later posts follow it (2, 2 and 1 posts); any data-driven suggestion that
+stops appearing was resolved (checklist ticked, leads updated, gap closed). AI ideas never count as resolved just by
+disappearing (a new run replaces them). The rest (brand, outreach, SEO ideas) are marked from a small menu: Mark as
+done or Not for us. Later was dropped from the screens. Tracking says what the app saw; the team still judges whether
+it worked.
+
 ## 2026-12-24: The AI writes like each company, from its own settings
 
 Each company's posts should sound like its own, not like the prompts' authors. Brand & audience adds "Always" (rules

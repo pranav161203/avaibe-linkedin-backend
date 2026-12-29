@@ -2,13 +2,14 @@
 and the team's verdict."""
 
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.test import TestCase
 from rest_framework.test import APIClient
 
 from apps.recommendations.services import decisions as suggestion_decisions
 from common.timeutil import now_utc
-from core.models import Company, PageDaily, Post, Snapshot, SuggestionDecision, SuggestionRecord
+from core.models import Company, PageDaily, Post, Snapshot, SuggestionDecision, SuggestionRecord, SuggestionSeen
 from tests.factories import as_owner, make_account
 
 
@@ -86,3 +87,62 @@ class SuggestionTrackingTests(TestCase):
         with as_owner(other):
             self.assertEqual(self.client.get(f"/api/v1/suggestions/records?account_id={self.acc.id}").status_code, 404)
             self.assertEqual(self.client.put(f"/api/v1/suggestions/records/{rec.id}", {"verdict": "worked"}, format="json").status_code, 404)
+
+
+class AutoTrackingTests(TestCase):
+    """Suggestions move to Tracking by themselves: an idea a post was saved from, a suggestion followed by later posts,
+    and one the data no longer shows (apps/recommendations/services/detect.py)."""
+
+    def setUp(self):
+        self.acc = make_account(name="Page", kind="company")
+        self.client = APIClient()
+
+    def _check(self, *keys):
+        items = [{"key": k, "title": f"Title {k}", "area": "strategy"} for k in keys]
+        return self.client.post("/api/v1/suggestions/check", {"account_id": self.acc.id, "items": items}, format="json")
+
+    def _records(self):
+        return self.client.get(f"/api/v1/suggestions/records?account_id={self.acc.id}").json()
+
+    def test_saving_a_post_from_an_idea_moves_it_to_tracking(self):
+        body = {"account_id": self.acc.id, "caption": "Draft", "goal": "brand", "topic": "Exam season", "suggestion_key": "ai:12:0"}
+        with as_owner():
+            self.assertEqual(self.client.post("/api/v1/planner", body, format="json").status_code, 201)
+            [r] = self._records()
+            self.assertEqual(
+                (r["key"], r["title"], r["status"], r["area"], r["decided_by"]), ("ai:12:0", "Exam season", "implemented", "content", None)
+            )
+            self.assertIn("Create post", r["how"])
+            self.assertEqual(SuggestionDecision.objects.get(key="ai:12:0").status, "implemented")
+            # A bad key is refused rather than saved half-way
+            self.assertEqual(self.client.post("/api/v1/planner", {**body, "suggestion_key": "x"}, format="json").status_code, 422)
+
+    def test_a_suggestion_followed_by_later_posts_is_done(self):
+        rules = {"suggestions": [{"id": "topic-more", "match": {"topic": "AI"}}]}
+        with as_owner(), patch("apps.recommendations.services.detect.rules.build", return_value=rules):
+            self.assertEqual(self._check("rule:topic-more").json(), {"moved": 0})  # first seen now
+            Post.objects.create(account=self.acc, post_url="https://x/old", published_at=now_utc() - timedelta(days=3), topic="AI")
+            self.assertEqual(self._check("rule:topic-more").json(), {"moved": 0})  # a post from before it appeared doesn't count
+            Post.objects.create(account=self.acc, post_url="https://x/new", published_at=now_utc() + timedelta(seconds=1), topic="AI")
+            self.assertEqual(self._check("rule:topic-more").json(), {"moved": 1})
+            [r] = self._records()
+            self.assertEqual((r["key"], r["status"]), ("rule:topic-more", "implemented"))
+            self.assertEqual(r["how"], "1 post since has followed it")
+            self.assertEqual(self._check("rule:topic-more").json(), {"moved": 0})  # decided: not again
+
+    def test_a_suggestion_the_data_no_longer_shows_is_resolved(self):
+        with as_owner():
+            self._check("rule:lead:reply:4,9", "rule:page:tagline", "ai:3:0")
+            self._check("rule:lead:reply:9", "rule:page:tagline", "ai:3:0")  # one lead answered: the same suggestion
+            self.assertEqual(self._records(), [])
+            self._put_not_for_us("rule:page:tagline")
+            self.assertEqual(self._check().json(), {"moved": 1})  # all gone: the lead one resolved; AI ideas never are
+            keys = {r["key"]: r for r in self._records()}
+            self.assertEqual(set(keys), {"rule:lead:reply", "rule:page:tagline"})
+            self.assertTrue(keys["rule:lead:reply"]["how"].startswith("No longer showing"))
+            self.assertEqual(keys["rule:page:tagline"]["how"], "")  # decided by hand, left as it was
+            self.assertFalse(SuggestionSeen.objects.exists())
+
+    def _put_not_for_us(self, key):
+        body = {"account_id": self.acc.id, "key": key, "status": "not_implemented", "title": "Tagline", "area": "brand"}
+        self.client.put("/api/v1/suggestions/decisions", body, format="json")

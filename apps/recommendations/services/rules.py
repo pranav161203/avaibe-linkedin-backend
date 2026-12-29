@@ -78,6 +78,8 @@ def _s(**kw: Any) -> dict[str, Any]:
     kw.setdefault("progress", None)
     # Topic suggestions name their topic, so the card can show past posts on it
     kw.setdefault("topic", None)
+    # What a post must be to follow it (a slot, format or topic), so the app can see it done (detect.py)
+    kw.setdefault("match", None)
     return kw
 
 
@@ -236,6 +238,7 @@ def build(posts: list[Post]) -> dict[str, Any]:
                 ),
                 measure={"metric": f"Median {mlabel} of the next 4 posts in this slot", "period": "4 weeks", "target": f"Above {_n(baseline)}"},
                 action={"label": "See heatmap", "to": "/data?tab=timing"},
+                match={"day": best["day"], "slot": best["slot"]},
             )
         )
     else:
@@ -298,6 +301,7 @@ def build(posts: list[Post]) -> dict[str, Any]:
                     confidence=_confidence(n, _share(rows, metric, baseline, lambda r: r.post.format == top["format"])),
                     measure={"metric": f"Median {mlabel} of the new {name} posts", "period": "4 weeks", "target": f"Above {_n(baseline)}"},
                     action={"label": "Compare formats", "to": "/data?tab=formats"},
+                    match={"format": top["format"]},
                 )
             )
 
@@ -335,6 +339,7 @@ def build(posts: list[Post]) -> dict[str, Any]:
                     },
                     action={"label": "Topic analysis", "to": "/data?tab=content"},
                     topic=best_t["key"],
+                    match={"topic": best_t["key"]},
                 )
             )
         drop = worst_t[gkey] / baseline - 1

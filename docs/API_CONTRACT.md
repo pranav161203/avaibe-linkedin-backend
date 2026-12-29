@@ -111,7 +111,7 @@ in the same commit as a route change.
 | PUT | `/api/v1/posts/<post_id>/audience` | signed in | A post's audience breakdown |
 | GET | `/api/v1/calendar` | signed in | Calendar for a date range: posts, planned posts, holidays, events, best times |
 | GET | `/api/v1/calendar/items` | signed in | Calendar items only |
-| GET, POST | `/api/v1/planner` | signed in | The publishing queue; add a planned post |
+| GET, POST | `/api/v1/planner` | signed in | The publishing queue; add a planned post (optional `suggestion_key`: the AI idea it came from, which then moves to Tracking) |
 | GET | `/api/v1/planner/import/template` | signed in | The Excel plan template |
 | POST | `/api/v1/planner/import` | signed in | Import a plan from Excel |
 | PUT, DELETE | `/api/v1/planner/<planned_id>` | signed in | Edit or delete a planned post |
@@ -135,8 +135,9 @@ in the same commit as a route change.
 
 | Method | Path | Who | What |
 |---|---|---|---|
-| GET, PUT | `/api/v1/suggestions/decisions` | signed in | The team's decision per suggestion (Implemented / Later / Not implemented) |
-| GET | `/api/v1/suggestions/records` | signed in | Implemented and not-implemented suggestions with before / after numbers |
+| GET, PUT | `/api/v1/suggestions/decisions` | signed in | The team's decision per suggestion (done / not for us; `later` is still accepted) |
+| POST | `/api/v1/suggestions/check` | signed in | The data-driven suggestions on the page now (`items`: key, title, area); moves the followed or no-longer-shown ones to Tracking, answers `moved` |
+| GET | `/api/v1/suggestions/records` | signed in | Done and not-for-us suggestions with before / after numbers; `how` says what the app saw when it moved one by itself |
 | PUT | `/api/v1/suggestions/records/<record_id>` | signed in | The team's verdict on one |
 
 ## ai: AI features (`apps/ai`, through `apps/ai/llm.py`)

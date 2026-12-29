@@ -81,7 +81,8 @@ The planned tables of the LinkedIn Intelligence plan (raw / clean / features / r
 | Model | Table | One row per | Key columns and rules |
 |---|---|---|---|
 | `SuggestionDecision` | `suggestion_decisions` | Page × suggestion key | status (implemented, later, not implemented), until, decided_by. Unique (account, key) |
-| `SuggestionRecord` | `suggestion_records` | Implemented / not implemented suggestion | key, title, area, status, before (JSON numbers), verdict, note, verdict_by |
+| `SuggestionRecord` | `suggestion_records` | Implemented / not implemented suggestion | key, title, area, status, before (JSON numbers), how (what the app saw; empty = marked by hand), verdict, note, verdict_by |
+| `SuggestionSeen` | `suggestions_seen` | Data-driven suggestion while shown | key (lead ids dropped), title, area, first_seen, last_seen. Unique (account, key) |
 
 ## AI and knowledge (`ai.py`, `knowledge.py`) → `ai`, `content`
 

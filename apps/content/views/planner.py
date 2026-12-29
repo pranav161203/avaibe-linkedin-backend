@@ -11,6 +11,7 @@ from apps.content.serializers import MarkPostedSerializer, PlannedPostInSerializ
 from apps.content.services import planner
 from apps.content.services.planner import PlannerError
 from apps.publishing import services as linkedin_publish
+from apps.recommendations.services import detect
 from common.conf import UPLOAD_DIR
 from common.errors import NO_CONTENT, fail
 from common.params import int_param, validate
@@ -42,7 +43,11 @@ def planned(request):
     if request.method == "POST":
         data = planned_fields(validate(PlannedPostInSerializer, request.data))
         check_account(user, data["account_id"])
-        return Response(_out(PlannedPost.objects.create(**data, status="draft")), status=201)
+        idea = data.pop("suggestion_key", None)
+        p = PlannedPost.objects.create(**data, status="draft")
+        if idea:
+            detect.idea_used(p.account_id, idea, p.topic or p.caption.split("\n")[0][:300])
+        return Response(_out(p), status=201)
 
     account_id = int_param(request, "account_id", required=True)
     check_account(user, account_id)
@@ -58,6 +63,7 @@ def planned_detail(request, planned_id: int):
         planner.delete(p)
         return Response(status=NO_CONTENT)
     data = planned_fields(validate(PlannedPostInSerializer, request.data))
+    data.pop("suggestion_key", None)
     check_account(user, data["account_id"])
     return _do(planner.update, p, data)
 
