@@ -43,8 +43,8 @@ def check_confirmation(user: User, password: str, company_name: str = "") -> Non
 
 def _uploads(accounts) -> list[str]:
     """Files on disk under these pages' planned posts: images, carousel PDFs and videos."""
-    pairs = PlannedPost.objects.filter(account__in=accounts).values_list("image_file", "media_file")
-    return [f for pair in pairs for f in pair if f]
+    rows = PlannedPost.objects.filter(account__in=accounts).values_list("images", "media_file")
+    return [f for images, media in rows for f in [*(i["file"] for i in images), media] if f]
 
 
 def _remove_files(names: list[str]) -> None:

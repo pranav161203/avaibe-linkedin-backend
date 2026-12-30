@@ -1,6 +1,6 @@
 """The app posts a planned post on the company page through LinkedIn's Posts API, then tracks it in Data.
 
-Text, image, link (article) and poll posts. Carousels and videos are still posted by hand and marked as posted.
+Text, image (one image, or 2 to 20 as a multi-image post), link (article) and poll posts. Carousels and videos are still posted by hand and marked as posted.
 - Post now: a draft or an approved post; it is approved on the way (Review & post from a suggestion).
 - Scheduled: an approved post with auto_publish goes out by itself. The hosting has no scheduler, so an outside timer
   (cron-job.org) calls POST /api/linkedin/scheduled every 5 minutes, which runs publish_due().
@@ -60,23 +60,31 @@ def can_post(p: PlannedPost) -> str | None:
         return "Connect the page to LinkedIn first (Settings → General)."
     if POST_SCOPE not in conn.scopes.split():
         return "The LinkedIn connection doesn't allow posting yet. Connect the page again (Settings → General)."
-    if p.format == "image" and not p.image_file:
+    if p.format == "image" and not p.images:
         return "Add the image first."
+    if p.format == "image" and any(not (UPLOAD_DIR / i["file"]).exists() for i in p.images):
+        return "An image file is missing. Remove it and attach it again."
     if p.format == "article" and not (p.details or {}).get("link"):
         return "Add the link first."
     return None
 
 
+def _upload_image(api: LinkedInAPI, org: str, image: dict) -> dict:
+    """Upload one image to LinkedIn; its media entry ({"id": urn, "altText"}) for the post."""
+    started, _ = api.post("/rest/images", {"initializeUploadRequest": {"owner": org}}, "action=initializeUpload")
+    value = started["value"]
+    api.upload(value["uploadUrl"], (UPLOAD_DIR / image["file"]).read_bytes())
+    media = {"id": value["image"]}
+    if image.get("alt"):
+        media["altText"] = image["alt"][:300]
+    return media
+
+
 def _content(api: LinkedInAPI, p: PlannedPost, org: str) -> dict | None:
     d = p.details or {}
     if p.format == "image":
-        started, _ = api.post("/rest/images", {"initializeUploadRequest": {"owner": org}}, "action=initializeUpload")
-        value = started["value"]
-        api.upload(value["uploadUrl"], (UPLOAD_DIR / p.image_file).read_bytes())
-        media = {"id": value["image"]}
-        if p.image_alt:
-            media["altText"] = p.image_alt[:300]
-        return {"media": media}
+        media = [_upload_image(api, org, i) for i in p.images]
+        return {"media": media[0]} if len(media) == 1 else {"multiImage": {"images": media}}
     if p.format == "article":
         article = {"source": d["link"]}
         if d.get("title"):
@@ -91,6 +99,11 @@ def _content(api: LinkedInAPI, p: PlannedPost, org: str) -> dict | None:
             }
         }
     return None
+
+
+def _targets(p: PlannedPost) -> list[dict]:
+    """A targeted post: one target whose countries are alternatives (followers in any of them see it)."""
+    return [{"geoLocations": [f"urn:li:geo:{t['code']}" for t in p.target_geos]}] if p.target_geos else []
 
 
 def _refused(e: LinkedInAPIError) -> str:
@@ -135,7 +148,7 @@ def publish(p: PlannedPost, scheduled: bool = False) -> PlannedPost:
             "author": org,
             "commentary": text_to_little(p.caption),
             "visibility": "PUBLIC",
-            "distribution": {"feedDistribution": "MAIN_FEED", "targetEntities": [], "thirdPartyDistributionChannels": []},
+            "distribution": {"feedDistribution": "MAIN_FEED", "targetEntities": _targets(p), "thirdPartyDistributionChannels": []},
             "lifecycleState": "PUBLISHED",
             "isReshareDisabledByAuthor": False,
         }

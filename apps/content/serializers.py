@@ -14,7 +14,14 @@ from rest_framework import serializers
 
 from apps.analytics.services.metrics import click_rate, engagement_rate, engagements, post_shares, post_summary
 from common.constants.posts import AUDIENCE_DIMENSIONS, CHECKPOINT_HOURS, FORMATS, GOALS, METRIC_FIELDS
-from common.constants.publishing import AUTO_PUBLISH_LATE_MINUTES, CAROUSEL_THEMES, PLANNED_FORMATS, POLL_DURATIONS
+from common.constants.publishing import (
+    AUTO_PUBLISH_LATE_MINUTES,
+    CAROUSEL_THEMES,
+    MAX_POST_IMAGES,
+    MAX_TARGET_COUNTRIES,
+    PLANNED_FORMATS,
+    POLL_DURATIONS,
+)
 from common.fields import URL_PATTERN
 from common.params import flatten_errors
 from common.serializer_fields import IsoDateTimeField, LocalDateTimeField, OptionalTextField, StrictSerializer, SuggestionKeyField, choice
@@ -160,8 +167,9 @@ class PlannedPostInSerializer(serializers.Serializer):
     format = choice(PLANNED_FORMATS, required=False, default="text")
     details = PlannedDetailsSerializer(required=False, default=dict)
     caption = serializers.CharField(min_length=1, max_length=3000, trim_whitespace=False)  # LinkedIn's post text limit
-    image_alt = OptionalTextField(300)
     scheduled_at = _optional_local_time()  # None = no date planned yet
+    # Targeted post: LinkedIn geo ids of the follower countries it is shown to ([] = everyone)
+    target_geos = serializers.ListField(child=serializers.RegexField(r"^\d{1,20}$"), required=False, default=list, max_length=MAX_TARGET_COUNTRIES)
     # Required: what the post aims for (Brand awareness, Leads, Sales or Engagement)
     goal = choice(GOALS)
     topic = OptionalTextField(200)
@@ -186,6 +194,25 @@ def planned_fields(data: dict) -> dict[str, Any]:
     if "slides" in out["details"]:
         out["details"]["slides"] = [dict(s) for s in out["details"]["slides"]]
     return out
+
+
+class ImageSlotSerializer(StrictSerializer):
+    """One image in the new list: a stored one ({"keep": its id}) or a newly attached file ({"new": its index})."""
+
+    keep = serializers.CharField(required=False, max_length=300)
+    new = serializers.IntegerField(required=False, min_value=0, max_value=MAX_POST_IMAGES - 1)
+    alt = OptionalTextField(300)
+
+    def validate(self, attrs):
+        if ("keep" in attrs) == ("new" in attrs):
+            raise serializers.ValidationError("Each image is either kept or new")
+        return attrs
+
+
+class ImagesSerializer(StrictSerializer):
+    """POST /planner/{id}/images: the post's images in posting order (an empty list removes them all)."""
+
+    layout = ImageSlotSerializer(many=True, max_length=MAX_POST_IMAGES)
 
 
 class MarkPostedSerializer(serializers.Serializer):
@@ -244,8 +271,8 @@ class PlannedPostSerializer(serializers.Serializer):
     has_media = serializers.SerializerMethodField()
     media_name = serializers.ReadOnlyField()
     caption = serializers.ReadOnlyField()
-    has_image = serializers.SerializerMethodField()
-    image_alt = serializers.ReadOnlyField()
+    images = serializers.SerializerMethodField()
+    target_geos = serializers.SerializerMethodField()
     scheduled_at = IsoDateTimeField()
     scheduled_at_local = serializers.SerializerMethodField()
     scheduled_day_local = serializers.SerializerMethodField()
@@ -274,8 +301,12 @@ class PlannedPostSerializer(serializers.Serializer):
     def get_has_media(self, p: PlannedPost) -> bool:
         return bool(p.media_file)
 
-    def get_has_image(self, p: PlannedPost) -> bool:
-        return bool(p.image_file)
+    def get_target_geos(self, p: PlannedPost) -> list[dict]:
+        return p.target_geos or []
+
+    def get_images(self, p: PlannedPost) -> list[dict]:
+        # The stored name doubles as the image's id: it is random and changes when the file does (safe to cache)
+        return [{"id": i["file"], "alt": i.get("alt")} for i in p.images]
 
     def get_scheduled_at_local(self, p: PlannedPost) -> str | None:
         local = self._local(p)

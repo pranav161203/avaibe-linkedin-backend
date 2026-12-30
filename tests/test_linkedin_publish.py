@@ -15,7 +15,7 @@ from rest_framework.test import APIClient
 from apps.linkedin_connect.services import connection as li
 from apps.publishing.services import text_to_little
 from common.timeutil import now_utc
-from core.models import PageConnection, PlannedPost, Post, SyncRun
+from core.models import LinkedInName, PageAudience, PageConnection, PlannedPost, Post, SyncRun
 from tests.factories import as_owner, make_account
 
 ENV = {"LINKEDIN_CLIENT_ID": "client-id", "LINKEDIN_CLIENT_SECRET": "client-secret", "TOKEN_ENCRYPTION_KEY": Fernet.generate_key().decode()}
@@ -29,12 +29,15 @@ class FakePostsAPI:
     def __init__(self):
         self.posts: list[dict] = []
         self.uploads: list[bytes] = []
+        self.images = 0
         self.fail: int | None = None
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if path.endswith("/rest/images") and request.url.params.get("action") == "initializeUpload":
-            return httpx.Response(200, json={"value": {"uploadUrl": "https://upload.example/img-1", "image": "urn:li:image:C1"}})
+            self.images += 1
+            n = self.images
+            return httpx.Response(200, json={"value": {"uploadUrl": f"https://upload.example/img-{n}", "image": f"urn:li:image:C{n}"}})
         if request.url.host == "upload.example":
             self.uploads.append(request.content)
             return httpx.Response(201)
@@ -62,6 +65,7 @@ class PostNowTests(TestCase):
             p.start()
             self.addCleanup(p.stop)
         (uploads / "pic.png").write_bytes(b"png-bytes")
+        (uploads / "pic2.jpg").write_bytes(b"jpg-bytes")
         self.acc = make_account(name="Page", kind="company", linkedin_urn=ORG)
         self.conn = PageConnection(account=self.acc, connected_at=now_utc())
         li._store_tokens(self.conn, {"access_token": "tok", "expires_in": 5184000, "scope": POSTING.replace(" ", ",")})
@@ -97,7 +101,7 @@ class PostNowTests(TestCase):
             self.assertEqual(self.post_now(p).status_code, 409)  # never twice
 
     def test_image_link_and_poll(self):
-        img = self.planned(format="image", image_file="pic.png", image_alt="Students")
+        img = self.planned(format="image", images=[{"file": "pic.png", "alt": "Students"}])
         link = self.planned(format="article", details={"link": "https://example.com/term", "title": "Term dates"})
         poll = self.planned(format="poll", details={"question": "Best day?", "options": ["Mon", "Fri"], "duration": "3d"})
         with as_owner():
@@ -110,6 +114,70 @@ class PostNowTests(TestCase):
         self.assertEqual(
             content[2]["poll"], {"question": "Best day?", "options": [{"text": "Mon"}, {"text": "Fri"}], "settings": {"duration": "THREE_DAYS"}}
         )
+
+    def test_several_images_make_a_multi_image_post(self):
+        p = self.planned(format="image", images=[{"file": "pic2.jpg", "alt": None}, {"file": "pic.png", "alt": "Campus"}])
+        with as_owner():
+            self.assertEqual(self.post_now(p).status_code, 200)
+        self.assertEqual(self.fake.uploads, [b"jpg-bytes", b"png-bytes"])  # in posting order
+        [sent] = self.fake.posts
+        self.assertEqual(sent["content"], {"multiImage": {"images": [{"id": "urn:li:image:C1"}, {"id": "urn:li:image:C2", "altText": "Campus"}]}})
+        self.assertEqual(Post.objects.get(ref=p.ref).format, "image")
+
+    def test_a_targeted_post_goes_only_to_followers_in_chosen_countries(self):
+        from datetime import date
+
+        day = date(2026, 12, 1)
+        for name, count in (("United Arab Emirates", 1041), ("India", 2975), ("Georgia", 12)):
+            PageAudience.objects.create(account=self.acc, as_of=day, audience="followers", total=4701, dimension="country", value=name, count=count)
+        PageAudience.objects.create(account=self.acc, as_of=day, audience="followers", total=4701, dimension="location", value="Dubai", count=900)
+        LinkedInName.objects.bulk_create(
+            [
+                LinkedInName(kind="geo", code="104305776", name="United Arab Emirates"),
+                LinkedInName(kind="geo", code="102713980", name="India"),
+                # The country and the US state share a name: left out rather than guessed
+                LinkedInName(kind="geo", code="106315325", name="Georgia"),
+                LinkedInName(kind="geo", code="103950076", name="Georgia"),
+            ]
+        )
+        with as_owner():
+            r = self.client.get(f"/api/v1/accounts/{self.acc.id}/target-countries")
+            self.assertEqual(
+                r.json(),
+                {
+                    "followers": 4701,
+                    "countries": [
+                        {"code": "102713980", "name": "India", "followers": 2975},
+                        {"code": "104305776", "name": "United Arab Emirates", "followers": 1041},
+                    ],
+                },
+            )
+            body = {"account_id": self.acc.id, "caption": "Open day", "goal": "brand", "target_geos": ["104305776"]}
+            made = self.client.post("/api/v1/planner", body, format="json").json()
+            self.assertEqual(made["target_geos"], [{"code": "104305776", "name": "United Arab Emirates"}])
+            bad = self.client.post("/api/v1/planner", {**body, "target_geos": ["106315325"]}, format="json")
+            self.assertEqual((bad.status_code, bad.json()["detail"][0]["loc"]), (422, ["target_geos"]))
+            self.assertEqual(self.client.post(f"/api/v1/planner/{made['id']}/publish").status_code, 200)
+        [sent] = self.fake.posts
+        self.assertEqual(sent["distribution"]["targetEntities"], [{"geoLocations": ["urn:li:geo:104305776"]}])
+
+        # A country already on a post stays valid after the follower list changes; clearing it posts to everyone
+        p = self.planned(target_geos=[{"code": "999", "name": "Elsewhere"}])
+        with as_owner():
+            r = self.client.put(
+                f"/api/v1/planner/{p.id}", {"account_id": self.acc.id, "caption": "x", "goal": "brand", "target_geos": ["999"]}, format="json"
+            )
+            self.assertEqual(r.json()["target_geos"], [{"code": "999", "name": "Elsewhere"}])
+            r = self.client.put(f"/api/v1/planner/{p.id}", {"account_id": self.acc.id, "caption": "x", "goal": "brand"}, format="json")
+            self.assertEqual(r.json()["target_geos"], [])
+
+    def test_a_missing_image_file_stops_the_post(self):
+        p = self.planned(format="image", images=[{"file": "pic.png", "alt": None}, {"file": "gone.png", "alt": None}])
+        with as_owner():
+            r = self.post_now(p)
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("missing", r.json()["detail"])
+        self.assertEqual(self.fake.posts, [])
 
     def test_refusals_leave_the_post_unposted(self):
         video = self.planned(format="video")

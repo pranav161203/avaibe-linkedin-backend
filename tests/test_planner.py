@@ -115,6 +115,80 @@ class PlannedFormatTests(TestCase):
             self.assertEqual(self.client.post(f"/api/v1/planner/{text['id']}/media", {}, format="multipart").status_code, 400)
 
 
+class PlannedImagesTests(TestCase):
+    """Image posts hold 1 to 20 images, set in one step: added, kept, reordered, alt text, removed."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        self.acc = make_account(name="AVAIBE", kind="company")
+        self.client = APIClient()
+        self.uploads = Path(tempfile.mkdtemp())
+        for mod in ("apps.content.services.planner", "apps.content.views.planner"):
+            p = mock.patch(f"{mod}.UPLOAD_DIR", self.uploads)
+            p.start()
+            self.addCleanup(p.stop)
+
+    @staticmethod
+    def png(name="a.png", content_type="image/png"):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        return SimpleUploadedFile(name, b"\x89PNG-" + name.encode(), content_type=content_type)
+
+    def set(self, pid, layout, files=()):
+        import json
+
+        return self.client.post(f"/api/v1/planner/{pid}/images", {"layout": json.dumps(layout), "files": list(files)}, format="multipart")
+
+    def test_add_reorder_alt_and_remove(self):
+        with as_owner():
+            pid = self.client.post(
+                "/api/v1/planner", {"account_id": self.acc.id, "caption": "Hi", "goal": "brand", "format": "image"}, format="json"
+            ).json()["id"]
+            r = self.set(pid, [{"new": 0, "alt": "Front gate"}, {"new": 1}], [self.png("a.png"), self.png("b.jpg", "image/jpeg")])
+            self.assertEqual(r.status_code, 200, r.content)
+            first, second = r.json()["images"]
+            self.assertEqual((first["alt"], second["alt"]), ("Front gate", None))
+            self.assertTrue(second["id"].endswith(".jpg"))
+            got = self.client.get(f"/api/v1/planner/{pid}/images/{first['id']}")
+            self.assertEqual((got.status_code, b"".join(got.streaming_content)), (200, b"\x89PNG-a.png"))
+            got.close()
+
+            # Approved, then reordered with a new alt text: back to draft, the order and text are kept
+            self.client.post(f"/api/v1/planner/{pid}/approve", {"now": True}, format="json")
+            r = self.set(pid, [{"keep": second["id"], "alt": "Library"}, {"keep": first["id"], "alt": "Front gate"}])
+            self.assertEqual([(i["id"], i["alt"]) for i in r.json()["images"]], [(second["id"], "Library"), (first["id"], "Front gate")])
+            self.assertEqual(r.json()["status"], "draft")
+
+            # Left out = removed, file and all; a name that isn't on the post is refused
+            r = self.set(pid, [{"keep": second["id"], "alt": "Library"}])
+            self.assertEqual(len(r.json()["images"]), 1)
+            self.assertFalse((self.uploads / first["id"]).exists())
+            self.assertEqual(self.set(pid, [{"keep": first["id"]}]).status_code, 409)
+            self.assertEqual(self.client.get(f"/api/v1/planner/{pid}/images/{first['id']}").status_code, 404)
+            self.assertEqual(self.client.get(f"/api/v1/planner/{pid}/images/..%2F..%2Fsettings.py").status_code, 404)
+
+            # Switching the post to text removes its images
+            self.client.put(f"/api/v1/planner/{pid}", {"account_id": self.acc.id, "caption": "Hi", "goal": "brand", "format": "text"}, format="json")
+            self.assertFalse((self.uploads / second["id"]).exists())
+
+    def test_wrong_input_is_refused(self):
+        with as_owner():
+            text = self.client.post("/api/v1/planner", {"account_id": self.acc.id, "caption": "Hi", "goal": "brand"}, format="json").json()["id"]
+            self.assertEqual(self.set(text, [{"new": 0}], [self.png()]).status_code, 400)  # images only on image posts
+            img = self.client.post(
+                "/api/v1/planner", {"account_id": self.acc.id, "caption": "Hi", "goal": "brand", "format": "image"}, format="json"
+            ).json()["id"]
+            self.assertEqual(self.set(img, [{"new": 0}], [self.png("doc.pdf", "application/pdf")]).status_code, 400)
+            self.assertEqual(self.set(img, [{"new": 0}, {"new": 0}], [self.png()]).status_code, 422)  # each file once
+            self.assertEqual(self.set(img, [{"new": 1}], [self.png()]).status_code, 422)
+            self.assertEqual(self.set(img, [{"keep": "x.png", "new": 0}], [self.png()]).status_code, 422)
+            self.assertEqual(self.set(img, [{"new": i % 20} for i in range(21)]).status_code, 422)  # at most 20
+            self.assertEqual(list(self.uploads.iterdir()), [])  # nothing stored by refused requests
+
+
 class PlanImportTests(TestCase):
     """Planning posts from the Excel template: check first, save only ready rows, never twice."""
 

@@ -67,7 +67,9 @@ class CompanyIsolationTests(TestCase):
         self.page_b = make_account(company=b, name="B page", kind="company")
         self.post_b = Post.objects.create(account=self.page_b, published_at=now_utc(), caption="B's post")
         Snapshot.objects.create(post=self.post_b, checkpoint="24h", impressions=100, captured_at=now_utc())
-        self.planned_b = PlannedPost.objects.create(account=self.page_b, caption="B's plan")
+        self.planned_b = PlannedPost.objects.create(
+            account=self.page_b, caption="B's plan", format="image", images=[{"file": "b-image.png", "alt": None}]
+        )
         self.source_b = KnowledgeSource.objects.create(title="B's notes", content="secret", chars=6, company=b)
         self.lead_b = Lead.objects.create(account=self.page_b, received_on="2026-01-01", source="founder_post", company="Client")
         self.run_b = AIRun.objects.create(account=self.page_b, kind="ideas", model="m", result={"ideas": [{"what": "x"}]})
@@ -82,6 +84,7 @@ class CompanyIsolationTests(TestCase):
             "post_id": self.post_b.id,
             "checkpoint": "24h",
             "planned_id": self.planned_b.id,
+            "image_id": "b-image.png",
             "source_id": self.source_b.id,
             "kind": next(iter(DOC_KINDS)),
             "lead_id": self.lead_b.id,

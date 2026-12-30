@@ -100,6 +100,7 @@ avaibe-linkedin-backend/
 │   │   └── urls.py, serializers.py (sign-in, sign-up, company, members, invitations)
 │   ├── pages/                The LinkedIn company pages a company tracks (model `Account`), their audience and
 │   │   │                     daily numbers
+│   │   ├── services.py       follower_countries / resolve_targets: the countries a post can be targeted to
 │   │   └── views/ (pages, audience), urls.py, serializers.py
 │   ├── brand/                The Brand screen: the company knowledge base, each page's shared documents
 │   │   │                     (checklist, competitors) and the company's content topics
@@ -124,7 +125,7 @@ avaibe-linkedin-backend/
 │   │   ├── services/usage.py        count LinkedIn calls (SyncRun) against the daily budget; pause when over
 │   │   ├── management/commands/linkedin_tokens.py  connect a page with tokens made in LinkedIn's developer portal
 │   │   └── views.py, urls.py, serializers.py   (+ the LinkedIn OAuth callback, see config/urls.py)
-│   ├── publishing/           services.py posts text, image, link and poll posts through LinkedIn's Posts API: Post now,
+│   ├── publishing/           services.py posts text, image (1 to 20), link and poll posts through LinkedIn's Posts API: Post now,
 │   │                         and publish_due() for scheduled posts (the outside timer, POST /api/linkedin/scheduled)
 │   ├── recommendations/      Suggestions: the rules that make them, the team's decisions (Implemented / Later / Not
 │   │   │                     implemented) and tracking whether implemented ones worked (30 days before / after)

@@ -9,4 +9,5 @@ urlpatterns = [
     path("accounts/<int:account_id>", pages.account),
     path("accounts/<int:account_id>/page-audience", audience.page_audience),
     path("accounts/<int:account_id>/page-daily", audience.page_daily),
+    path("accounts/<int:account_id>/target-countries", audience.target_countries),
 ]

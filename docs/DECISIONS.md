@@ -4,6 +4,23 @@ Confirmed decisions, newest first. Add one here when the product owner decides s
 decision marked **owner** is changed only by the product owner.
 
 
+## 2026-12-30: Targeted posts by follower country
+
+Reviewers asked for audience targeting. LinkedIn's Posts API takes a target for organic company page posts
+(`distribution.targetEntities`) and refuses one whose audience is 300 members or fewer. A post can now be targeted to
+the page's followers in chosen countries. The choices are the follower countries from the last LinkedIn sync, matched to
+LinkedIn's geo ids already stored by the sync, so no new LinkedIn calls and no country list in the code; a name that
+matches two ids is left out. The editor shows how many followers that is and warns under 300. Other facets (industry,
+seniority, job function) can follow the same way. Posts made by hand show the target so the poster sets it on LinkedIn.
+
+## 2026-12-30: Image posts can hold up to 20 images
+
+Reviewers asked for posts with several pictures. LinkedIn's swipeable "carousel" for company pages is a document (PDF)
+post, which stays a by-hand format; a multi-image post (a grid of 2 to 20 pictures) is a different post that the Posts
+API accepts for company pages. So an image post now holds 1 to 20 images (`planned_posts.images`, replacing the single
+image_file / image_alt pair): one posts as before, 2 or more as `content.multiImage`. Images are set in one request
+(kept, new, order, alt text), so the editor never leaves a half-changed post. LinkedIn tracks both as image posts.
+
 ## 2026-12-30: Content ideas build on current news
 
 Reviewer feedback: Content and Brand ideas were general topics; only News showed what is happening. The idea run now
