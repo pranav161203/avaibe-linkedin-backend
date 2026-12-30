@@ -206,11 +206,6 @@ def find_trends(account: Account, user_id: int | None) -> AIRun:
     return run
 
 
-def _link(url: str) -> str:
-    """A link without scheme, "www.", query or trailing slash: the model sometimes copies one slightly differently."""
-    return re.sub(r"^https?://(www\.)?", "", url.strip()).split("?")[0].split("#")[0].rstrip("/").lower()
-
-
 def _sentence(text: str) -> bool:
     """Words, not a fragment, a code-like label ("region_mismatch: https://..."), a bare link or a chunk of raw JSON."""
     t = text.strip()
@@ -224,9 +219,9 @@ def _write_trends(run: AIRun) -> background.Done:
     reply = call_ideas(build_ideas_prompt(run.account, brief))
     # Keep only sources the research actually returned: an invented link is dropped
     result = reply.parsed
-    known = {_link(s["url"]): s["url"] for s in brief.sources}
+    known = {news_brief.link_key(s["url"]): s["url"] for s in brief.sources}
     for idea in result.ideas:
-        idea.sources = [s.model_copy(update={"url": known[_link(s.url)]}) for s in idea.sources if _link(s.url) in known]
+        idea.sources = [s.model_copy(update={"url": known[news_brief.link_key(s.url)]}) for s in idea.sources if news_brief.link_key(s.url) in known]
     # An idea left with no real source rests on nothing in the research: drop it, unless no idea would be left
     sourced = [i for i in result.ideas if i.sources]
     if sourced and len(sourced) < len(result.ideas):

@@ -419,7 +419,13 @@ class IdeasRunTests(TestCase):
             "confidence_reason": "Small sample",
             "effort": "medium",
             "measure": {"metric": "Clicks", "period": "4 weeks", "target": "}, {"},
+            "draft_caption": "Schools are adopting AI tutors. Here is what that means for principals.",
+            # one story from the news list (copied a little differently), one invented
+            "sources": [{"title": "Schools adopt AI", "url": "http://www.news.example/ai/"}, {"title": "Made up", "url": "https://fake.example/x"}],
         }
+        news = Brief(
+            "- Schools adopt AI (Paper, 2026-12-28) [https://news.example/ai]", [{"title": "Schools adopt AI", "url": "https://news.example/ai"}]
+        )
         result = ideas.IdeasResult.model_validate({"situation": "Thin data.", "ideas": [idea], "data_gaps": []})
         url = f"/api/v1/ai/ideas?account_id={self.acc.id}"
         with as_owner(), mock.patch("apps.ai.llm.configured", return_value=True):
@@ -430,13 +436,22 @@ class IdeasRunTests(TestCase):
                 self.assertTrue(self.client.get(url).json()["running"])
                 again = self.client.post("/api/v1/ai/ideas", {"account_id": self.acc.id}, format="json")
                 self.assertEqual(again.status_code, 400)
-            with mock.patch("apps.ai.services.ideas.call_ideas", return_value=Reply(result, 10, 5, Decimal("0"))):
+            with (
+                mock.patch("apps.ai.services.ideas.news_brief.for_ideas", return_value=news),
+                mock.patch("apps.ai.services.ideas.call_ideas", return_value=Reply(result, 10, 5, Decimal("0"))) as call,
+            ):
                 background.finish(AIRun.objects.get(id=r.json()["id"]), ideas._write_ideas)
+            self.assertIn("<untrusted_news>", call.call_args.args[1])  # the AI gets the current stories
             state = self.client.get(url).json()
             self.assertEqual((state["running"], state["error"], state["latest"]["focus"]), (False, None, "Schools"))
             self.assertEqual(state["latest"]["result"]["ideas"][0]["measure"], {"metric": "Clicks", "period": "4 weeks", "target": ""})
+            self.assertEqual(state["latest"]["result"]["ideas"][0]["sources"], [{"title": "Schools adopt AI", "url": "https://news.example/ai"}])
 
-            with in_place, mock.patch("apps.ai.services.ideas.call_ideas", side_effect=AIError("The AI service is busy. Try again in a minute.")):
+            with (
+                in_place,
+                mock.patch("apps.ai.services.ideas.news_brief.for_ideas", side_effect=RuntimeError("feeds down")),  # ideas still run
+                mock.patch("apps.ai.services.ideas.call_ideas", side_effect=AIError("The AI service is busy. Try again in a minute.")),
+            ):
                 self.assertEqual(self.client.post("/api/v1/ai/ideas", {"account_id": self.acc.id}, format="json").status_code, 202)
             state = self.client.get(url).json()
             self.assertEqual(state["error"], "The AI service is busy. Try again in a minute.")
@@ -660,11 +675,27 @@ class FreeAIServiceTests(TestCase):
             urls = [s["url"] for s in trends.research_trends(self.acc).sources]
             self.assertEqual(urls, ["https://news.example/17", "https://news.example/19", "https://news.example/18", "https://news.example/16"])
 
-    def test_trend_sources_match_links_copied_slightly_differently(self):
-        from apps.ai.services.trends import _link
+    def test_an_idea_built_on_a_story_finds_it_by_its_words(self):
+        from apps.ai.services.news_brief import story_for
 
-        self.assertEqual(_link("https://www.news.example/story/?utm_source=x"), _link("http://news.example/story"))
-        self.assertNotEqual(_link("https://news.example/story"), _link("https://news.example/other"))
+        news = [
+            {
+                "title": "UAE EdTech company reaches more than 2.3 million students through AI-powered learning",
+                "url": "https://n.example/1",
+                "summary": "Alef Education says 246,326 students in 518 schools across all seven emirates used its platform.",
+            },
+            {"title": "Banks raise rates as inflation cools", "url": "https://n.example/2"},
+            {"title": "New rules for school buses in winter", "url": "https://n.example/3"},
+        ]
+        idea = "AI in schools: what Alef's scale means. Alef Education reached 2.3 million students, 518 schools in all seven emirates."
+        self.assertEqual(story_for(idea, news)["url"], "https://n.example/1")
+        self.assertIsNone(story_for("Run a poll for school leaders about their technology priority", news))
+
+    def test_trend_sources_match_links_copied_slightly_differently(self):
+        from apps.ai.services.news_brief import link_key
+
+        self.assertEqual(link_key("https://www.news.example/story/?utm_source=x"), link_key("http://news.example/story"))
+        self.assertNotEqual(link_key("https://news.example/story"), link_key("https://news.example/other"))
 
     def test_news_topics_read_the_target_countries_first(self):
         from apps.ai.services import news_brief

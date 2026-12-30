@@ -3,6 +3,17 @@
 Confirmed decisions, newest first. Add one here when the product owner decides something that shapes the code. A
 decision marked **owner** is changed only by the product owner.
 
+
+## 2026-12-30: Content ideas build on current news
+
+Reviewer feedback: Content and Brand ideas were general topics; only News showed what is happening. The idea run now
+gets the News sources' current stories (`news_brief.for_ideas`: 20 stories, every topic in turn, target countries
+first, no world headlines, no AI cost) and must build at least two post ideas on one, naming the outlet and listing it
+in `sources`. Only stories really in that list are kept (links matched ignoring www, slash and query); when the free
+model leaves sources out, the story is found by the words of the idea's title and evidence (5+ telling words shared;
+measured: real matches 5-14, others at most 3). A post idea without its draft fails the schema check, so the model is
+asked once to send it (the free model left drafts out in about half the runs with the longer prompt). Cards show
+"In the news" and the linked story.
 ## 2026-12-29: Trend research reads LinkedIn's own changes and the company's market first
 
 With the free AI service (no web search) trend ideas come from the News sources (`apps/ai/services/news_brief.py`).

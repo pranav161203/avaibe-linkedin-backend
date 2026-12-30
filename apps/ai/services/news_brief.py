@@ -12,9 +12,10 @@ from apps.ai.llm import Brief
 from apps.analytics.services.similar import tokens
 from apps.news import services as news
 from apps.workspace.services import market
-from common.constants.ai import NEWS_BRIEF_ARTICLES, NEWS_BRIEF_TREND_ARTICLES, TREND_LINKEDIN_ARTICLES, TREND_SKIP_TOPICS
+from common.constants.ai import NEWS_BRIEF_ARTICLES, NEWS_BRIEF_IDEA_ARTICLES, NEWS_BRIEF_TREND_ARTICLES, TREND_LINKEDIN_ARTICLES, TREND_SKIP_TOPICS
 from common.constants.markets import COUNTRIES
 
+STORY_SHARED_WORDS = 5  # an idea built on a story shares at least this many telling words with it (measured: 5-14; others 3 at most)
 MIN_SHARED_WORDS = 2  # an article must share at least this many telling words with the draft
 COMMON_SHARE = 0.15  # a word in more than this share of the articles says little about any one of them
 # Everyday words that news and drafts share without being about the same thing (on top of similar.STOP)
@@ -68,7 +69,10 @@ def _line(a: dict) -> str:
 def _brief(articles: list[dict]) -> Brief:
     if not articles:
         return Brief("", [])
-    return Brief(HEADER + "\n".join(_line(a) for a in articles), [{"title": a["title"], "url": a["url"]} for a in articles])
+    return Brief(
+        HEADER + "\n".join(_line(a) for a in articles),
+        [{"title": a["title"], "url": a["url"], "summary": (a.get("summary") or "")[:300]} for a in articles],
+    )
 
 
 def _unique(articles: list[dict]) -> list[dict]:
@@ -98,6 +102,36 @@ def for_post(company_id: int, about: str) -> Brief:
     return _brief(matched[:NEWS_BRIEF_ARTICLES])
 
 
+def link_key(url: str) -> str:
+    """A link without scheme, "www.", query or trailing slash: the model sometimes copies one slightly differently."""
+    return re.sub(r"^https?://(www\.)?", "", url.strip()).split("?")[0].split("#")[0].rstrip("/").lower()
+
+
+def story_for(text: str, sources: list[dict]) -> dict | None:
+    """The story in `sources` (title, url, summary) that `text` (an idea's title and evidence) is about: the one whose
+    headline and summary share the most telling words with it, at least STORY_SHARED_WORDS. Words found in many of the
+    stories don't count. For an idea that builds on a story but whose model left its sources out."""
+    titles = {s["url"]: tokens(f"{s['title']} {s.get('summary') or ''}") for s in sources}
+    seen_in: dict[str, int] = {}
+    for ws in titles.values():
+        for w in ws:
+            seen_in[w] = seen_in.get(w, 0) + 1
+    wanted = {w for w in tokens(text) - VAGUE if seen_in.get(w, 0) <= max(1, COMMON_SHARE * len(sources))}
+    best = max(sources, key=lambda s: len(wanted & titles[s["url"]]), default=None)
+    return best if best and len(wanted & titles[best["url"]]) >= STORY_SHARED_WORDS else None
+
+
+def _in_turn(lists: list[list[dict]], picked: list[dict], limit: int = NEWS_BRIEF_TREND_ARTICLES) -> Brief:
+    for i in range(max((len(x) for x in lists), default=0)):
+        picked += [x[i] for x in lists if i < len(x)]
+    return _brief(_unique(picked)[:limit])
+
+
+def for_ideas(company_id: int) -> Brief:
+    """Current stories for the Content ideas: every topic in turn, target countries first; world headlines left out."""
+    return _in_turn([arts for _key, arts in _by_topic(company_id, skip=TREND_SKIP_TOPICS)], [], NEWS_BRIEF_IDEA_ARTICLES)
+
+
 def for_trends(company_id: int) -> Brief:
     """The newest articles across topics, taken in turn from each topic so every topic is represented. Articles about
     LinkedIn itself (its features, reach and formats) go first: the LinkedIn topic also carries general marketing news,
@@ -107,7 +141,4 @@ def for_trends(company_id: int) -> Brief:
     picked = [a for key, arts in by_topic if key == "linkedin" for a in arts if a.get("provider") == "rss" and LINKEDIN.search(a["title"])][
         :TREND_LINKEDIN_ARTICLES
     ]
-    lists = [arts for _key, arts in by_topic]
-    for i in range(max((len(x) for x in lists), default=0)):
-        picked += [x[i] for x in lists if i < len(x)]
-    return _brief(_unique(picked)[:NEWS_BRIEF_TREND_ARTICLES])
+    return _in_turn([arts for _key, arts in by_topic], picked)
