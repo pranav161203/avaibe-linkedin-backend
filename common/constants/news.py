@@ -68,6 +68,7 @@ NEWS_TOPICS: dict[str, dict] = {
         "label": "LinkedIn and social media",
         "keywords": ["LinkedIn", "social media marketing", "B2B marketing", "content marketing", "algorithm", "social media"],
         "feeds": [
+            "https://www.socialmediatoday.com/feeds/topic/linkedin/",  # LinkedIn's own feature, reach and format changes
             "https://www.socialmediatoday.com/feeds/news/",
             "https://www.socialmediaexaminer.com/feed/",
             "https://www.marketingdive.com/feeds/news/",
@@ -125,6 +126,7 @@ NEWS_SOURCES: dict[str, dict] = {
 NEWS_FAILED_RETRY_MINUTES = 30  # a stored source whose last request failed is tried again after this, not sooner
 
 NEWS_MAX_ARTICLES = 60
+NEWS_API_RESERVED = 15  # of those, places kept for news API results when the publisher feeds could fill them all
 NEWS_MAX_AGE_DAYS = 30  # older articles are left out, and deleted from the database
 NEWS_FETCH_LOG_DAYS = 31  # the request log must cover the longest budget (per_30_days)
 NEWS_SOURCE_TIMEOUT = 10.0  # seconds for one source; a slow source is left out, the others still show

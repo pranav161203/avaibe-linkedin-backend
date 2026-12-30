@@ -23,3 +23,5 @@ POST_CHAT_MAX_MESSAGES = 20
 # Research from the News page's sources (when the AI service can't search the web): articles read per request
 NEWS_BRIEF_ARTICLES = 12
 NEWS_BRIEF_TREND_ARTICLES = 30
+TREND_LINKEDIN_ARTICLES = 6  # of those, at most this many about LinkedIn itself go first (features, reach, formats)
+TREND_SKIP_TOPICS = ("world",)  # world headlines are mostly politics and conflict, which trend ideas leave out anyway

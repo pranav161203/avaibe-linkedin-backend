@@ -360,3 +360,30 @@ class SuggestionEvidenceTests(TestCase):
         why = " ".join(self._ids()["decline"]["why"])
         self.assertIn("median 400 impressions per post across 5 posts", why)
         self.assertIn("1,000 across 5 posts (-60%)", why)
+
+
+class RisingTopicsTests(TestCase):
+    """What the page's audience is warming to: a topic's median reach in the last 30 days against the 30 before."""
+
+    def test_a_topic_whose_reach_climbs_is_rising(self):
+        from datetime import timedelta
+
+        from apps.analytics.services import reports
+        from common.timeutil import now_utc
+
+        acc = make_account(name="Page", kind="company")
+
+        def add(days_ago, topic, impressions):
+            p = Post.objects.create(account=acc, published_at=now_utc() - timedelta(days=days_ago), format="text", caption="Post", topic=topic)
+            Snapshot.objects.create(post=p, checkpoint="7d", captured_at=p.published_at + timedelta(days=7), impressions=impressions)
+
+        for d in (10, 20):
+            add(d, "AI", 300)
+            add(d, "Fees", 100)
+        for d in (40, 50):
+            add(d, "AI", 150)
+            add(d, "Fees", 100)
+        add(12, "Events", 900)  # one post: too few to call it rising
+        add(45, "Events", 100)
+        rising = reports.rising_topics(analytics.load_posts(acc.id), "7d")
+        self.assertEqual(rising, [{"topic": "AI", "posts": 2, "median_impressions": 300, "before": 150, "change": "+100%"}])

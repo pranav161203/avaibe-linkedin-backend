@@ -3,6 +3,21 @@
 Confirmed decisions, newest first. Add one here when the product owner decides something that shapes the code. A
 decision marked **owner** is changed only by the product owner.
 
+## 2026-12-29: Trend research reads LinkedIn's own changes and the company's market first
+
+With the free AI service (no web search) trend ideas come from the News sources (`apps/ai/services/news_brief.py`).
+They now: read Social Media Today's LinkedIn feed and put up to 6 articles about LinkedIn itself first (from the
+publisher feeds only: news API results that merely mention LinkedIn were off-topic); read each topic from the target
+countries first (their feeds and what the news APIs already saved, no extra quota), then worldwide, ranking articles
+that name the market (country, cities, `news_names`) first; and leave world headlines out. The AI also gets the
+page's rising topics (median reach up 20%+ in the last 30 days, 2+ posts each window), at most two LinkedIn ideas,
+and every idea must be for the company page (not personal or leadership profiles). An idea whose sources are all
+invented is dropped. LinkedIn has no trending-topics API and reading the feed would be scraping, so "LinkedIn trends"
+means LinkedIn's platform news plus the page's own numbers.
+
+On every topic, publisher feed articles now get the places first (all but 15 of 60); news API keyword results fill
+the rest. Before, newer API hits (stories that only mention a word) pushed the feeds out entirely.
+
 ## 2026-12-29: Best time, format and topic live on Content's post ideas, not as Posting cards
 
 Cards like "Schedule posts on Friday 2-4 PM", "Use more article posts" and "More posts on <topic>" only reported a
