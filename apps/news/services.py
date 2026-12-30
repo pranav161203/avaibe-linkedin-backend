@@ -33,6 +33,7 @@ from common.constants.news import (
     NEWS_MAX_AGE_DAYS,
     NEWS_MAX_ARTICLES,
     NEWS_MAX_COUNTRIES,
+    NEWS_NOISE_WORDS,
     NEWS_SOURCE_TIMEOUT,
     NEWS_SOURCES,
     NEWS_SUMMARY_CHARS,
@@ -48,6 +49,7 @@ log = logging.getLogger(__name__)
 LIMIT_NOTE = "Limit reached"
 _TRACKING = re.compile(r"^(utm_|fbclid$|gclid$|mc_|ref$|cmp$)")
 _PLAIN_WORD = re.compile(r"^[A-Za-z0-9]+$")
+_NOISE = re.compile(r"\b(" + "|".join(NEWS_NOISE_WORDS) + r")\b", re.I)
 
 
 def topics(profile: dict) -> dict:
@@ -103,7 +105,7 @@ def latest(topic: str, scope: str, profile: dict, ask_apis: bool = True) -> dict
             _save(provider, key, topic, scope, where, articles, note, now)
 
     stored = _stored_articles(key)
-    articles = _merge(live["articles"] + stored)
+    articles = _merge([a for a in live["articles"] + stored if _relevant(a, topic)])
     counts: dict[str, int] = {}
     for a in articles:
         counts[a["provider"]] = counts.get(a["provider"], 0) + 1
@@ -285,6 +287,15 @@ def _stored_status(provider: str, key: str, count: int) -> dict:
 
 
 # ------------------------------------------------------------------ one list from many sources
+
+
+def _relevant(a: Article, topic: str) -> bool:
+    """Not a game or horoscope, and (for a topic whose keyword search is noisy) a news API story whose headline is
+    about the topic. Publisher feeds are about their topic already."""
+    if _NOISE.search(a["title"]):
+        return False
+    words = NEWS_TOPICS[topic].get("api_title_words")
+    return a["provider"] == "rss" or not words or bool(re.search(rf"\b({words})\b", a["title"], re.I))
 
 
 def _merge(articles: list[Article]) -> list[Article]:

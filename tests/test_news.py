@@ -144,6 +144,16 @@ class MergingTests(SimpleTestCase):
             merged = news._merge(newer_api + older_feed)
         self.assertEqual([a["title"] for a in merged], ["API 4", "Feed 2", "Feed 1", "Feed 0"])  # newest first still
 
+    def test_noisy_api_stories_and_games_are_left_out(self):
+        on_topic = _article("LinkedIn adds video ads for company pages", "https://a.example/1", provider="newsdata")
+        mention = _article("LinkedIn is increasingly being used as a dating site", "https://a.example/2", provider="gnews")
+        game = _article("LinkedIn Pinpoint today: answers", "https://a.example/3", provider="newsdata")
+        feed = _article("How one firm grew on LinkedIn", "https://feed.example/4")
+        self.assertEqual([a for a in (on_topic, mention, game, feed) if news._relevant(a, "linkedin")], [on_topic, feed])
+        # Other topics keep every API story but games and horoscopes
+        horoscope = _article("Aquarius horoscope today", "https://a.example/5", provider="gnews")
+        self.assertEqual([a for a in (mention, horoscope) if news._relevant(a, "careers")], [mention])
+
     def test_api_searches_quote_anything_but_plain_words(self):
         self.assertEqual(
             news._api_query(["edtech", "e-learning", "learning management system", "AI", "fifth"]),
