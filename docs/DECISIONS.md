@@ -4,6 +4,14 @@ Confirmed decisions, newest first. Add one here when the product owner decides s
 decision marked **owner** is changed only by the product owner.
 
 
+## 2026-12-31: Analyse separates risks from tips
+
+Every note from Analyse used to show as an orange "Check before posting" warning, including suggestions such as
+"no proof points in the brand kit, so no results were added". The team read those as problems. The AI now returns
+`cautions` only for real risks in the draft (an unverified claim, number or name, a client named without permission, a
+break of the writing guide) and `tips` (at most 3) for optional improvements such as missing proof points. The page
+shows tips as a plain "Make it stronger" part with a link to Brand & audience, never as a warning.
+
 ## 2026-12-30: Targeted posts by follower country
 
 Reviewers asked for audience targeting. LinkedIn's Posts API takes a target for organic company page posts
