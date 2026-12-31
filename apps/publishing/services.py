@@ -24,7 +24,7 @@ from apps.linkedin_connect.services import usage as linkedin_usage
 from apps.linkedin_connect.services.connection import VERSION_RETIRED, LinkedInError, api_for, version_retired
 from common.conf import UPLOAD_DIR
 from common.constants.linkedin import AUTO, MANUAL, POLL_DURATION_API, POST_SCOPE, PUBLISH, PUBLISH_FORMATS
-from common.constants.publishing import AUTO_PUBLISH_LATE_MINUTES
+from common.constants.publishing import AUTO_PUBLISH_LATE_MINUTES, TARGET_KINDS
 from common.timeutil import as_utc, now_utc
 from core.models import PageConnection, PlannedPost, Post
 
@@ -102,8 +102,9 @@ def _content(api: LinkedInAPI, p: PlannedPost, org: str) -> dict | None:
 
 
 def _targets(p: PlannedPost) -> list[dict]:
-    """A targeted post: one target whose countries are alternatives (followers in any of them see it)."""
-    return [{"geoLocations": [f"urn:li:geo:{t['code']}" for t in p.target_geos]}] if p.target_geos else []
+    """A targeted post: one target; the values of one kind are alternatives, and every kind chosen applies."""
+    entity = {k["api"]: [k["urn"] + t["code"] for t in getattr(p, f)] for f, k in TARGET_KINDS.items() if getattr(p, f)}
+    return [entity] if entity else []
 
 
 def _refused(e: LinkedInAPIError) -> str:

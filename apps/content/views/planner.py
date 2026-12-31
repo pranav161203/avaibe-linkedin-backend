@@ -12,10 +12,11 @@ from apps.accounts.auth.permissions import allowed_account_ids, check_account
 from apps.content.serializers import ImagesSerializer, MarkPostedSerializer, PlannedPostInSerializer, PlannedPostSerializer, planned_fields
 from apps.content.services import planner
 from apps.content.services.planner import PlannerError
-from apps.pages.services import resolve_targets
+from apps.pages.services import TargetError, resolve_targets
 from apps.publishing import services as linkedin_publish
 from apps.recommendations.services import detect
 from common.conf import UPLOAD_DIR
+from common.constants.publishing import TARGET_KINDS
 from common.errors import NO_CONTENT, fail
 from common.params import int_param, validate
 from core.models import PlannedPost
@@ -32,12 +33,13 @@ def _get(planned_id: int, user) -> PlannedPost:
     return p
 
 
-def _with_targets(data: dict, kept: list[dict]) -> dict:
-    """The chosen target countries, checked against the page's follower countries and stored with their names."""
-    targets = resolve_targets(data["account_id"], data.get("target_geos") or [], kept)
-    if targets is None:
-        fail(422, [{"loc": ["target_geos"], "msg": "Choose countries from the page's follower countries"}])
-    return {**data, "target_geos": targets}
+def _with_targets(data: dict, p: PlannedPost | None = None) -> dict:
+    """The chosen targets, checked against the page's followers and stored with their names."""
+    chosen = {f: data.get(f) or [] for f in TARGET_KINDS}
+    try:
+        return {**data, **resolve_targets(data["account_id"], chosen, {f: getattr(p, f) for f in TARGET_KINDS} if p else {})}
+    except TargetError as e:
+        fail(422, [{"loc": [e.field], "msg": f"Choose from the page's follower {TARGET_KINDS[e.field]['label']}"}])
 
 
 def _do(action, *args) -> Response:
@@ -55,7 +57,7 @@ def planned(request):
         data = planned_fields(validate(PlannedPostInSerializer, request.data))
         check_account(user, data["account_id"])
         idea = data.pop("suggestion_key", None)
-        p = PlannedPost.objects.create(**_with_targets(data, []), status="draft")
+        p = PlannedPost.objects.create(**_with_targets(data), status="draft")
         if idea:
             detect.idea_used(p.account_id, idea, p.topic or p.caption.split("\n")[0][:300])
         return Response(_out(p), status=201)
@@ -76,7 +78,7 @@ def planned_detail(request, planned_id: int):
     data = planned_fields(validate(PlannedPostInSerializer, request.data))
     data.pop("suggestion_key", None)
     check_account(user, data["account_id"])
-    return _do(planner.update, p, _with_targets(data, p.target_geos))
+    return _do(planner.update, p, _with_targets(data, p))
 
 
 def _file(p: PlannedPost, name: str | None, download_name: str | None = None) -> FileResponse:

@@ -53,7 +53,7 @@ The planned tables of the LinkedIn Intelligence plan (raw / clean / features / r
 
 | Model | Table | One row per | Key columns and rules |
 |---|---|---|---|
-| `PlannedPost` | `planned_posts` | Planned post | account, ref, format, caption, images (JSON list of {file, alt}, 1 to 20; 2 or more = multi-image post), media_file, details (JSON: carousel, poll), target_geos (JSON list of {code, name}: follower countries a targeted post is shown to; [] = everyone), scheduled_at, status (draft → approved → published), goal, topic, approved_at, auto_publish (post by itself at scheduled_at), publish_attempted_at (the single scheduled attempt), publish_error (why a scheduled post didn't go out), published_at, linkedin_urn, post (the tracked post once published) |
+| `PlannedPost` | `planned_posts` | Planned post | account, ref, format, caption, images (JSON list of {file, alt}, 1 to 20; 2 or more = multi-image post), media_file, details (JSON: carousel, poll), target_geos, target_industries, target_seniorities (JSON lists of {code, name}: the follower countries, industries and seniority levels a targeted post is shown to; all [] = everyone), scheduled_at, status (draft → approved → published), goal, topic, approved_at, auto_publish (post by itself at scheduled_at), publish_attempted_at (the single scheduled attempt), publish_error (why a scheduled post didn't go out), published_at, linkedin_urn, post (the tracked post once published) |
 
 ## LinkedIn connection (`linkedin.py`) → `linkedin_connect`
 

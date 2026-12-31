@@ -29,9 +29,12 @@ class PlannedPost(models.Model):
     media_name = models.CharField(max_length=300, null=True, blank=True)  # original file name, for display
     # Format-specific fields, e.g. poll question/options, article title/link, carousel document title
     details = models.JSONField(default=dict, blank=True)
-    # Targeted post: [{"code": LinkedIn geo id, "name"}], shown in the feed only to followers in these countries ([] =
-    # everyone). The app sends it when it posts; for posts made by hand it is shown so the poster sets the same.
+    # Targeted post: [{"code": LinkedIn id, "name"}] per kind (common/constants/publishing.py TARGET_KINDS), shown in
+    # the feed only to followers who match ([] everywhere = everyone). The app sends it when it posts; for posts made by
+    # hand it is shown so the poster sets the same.
     target_geos = models.JSONField(default=list, blank=True)
+    target_industries = models.JSONField(default=list, blank=True)
+    target_seniorities = models.JSONField(default=list, blank=True)
     scheduled_at = models.DateTimeField(null=True, blank=True, db_index=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="draft", db_index=True)
     # What the post aims for: required on Create post (older drafts may be empty until edited)

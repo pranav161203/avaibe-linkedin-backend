@@ -18,7 +18,7 @@ from common.constants.publishing import (
     AUTO_PUBLISH_LATE_MINUTES,
     CAROUSEL_THEMES,
     MAX_POST_IMAGES,
-    MAX_TARGET_COUNTRIES,
+    MAX_TARGET_VALUES,
     PLANNED_FORMATS,
     POLL_DURATIONS,
 )
@@ -162,14 +162,20 @@ FORMAT_DETAIL_FIELDS = {
 }
 
 
+def _target_ids():
+    return serializers.ListField(child=serializers.RegexField(r"^\d{1,20}$"), required=False, default=list, max_length=MAX_TARGET_VALUES)
+
+
 class PlannedPostInSerializer(serializers.Serializer):
     account_id = serializers.IntegerField()
     format = choice(PLANNED_FORMATS, required=False, default="text")
     details = PlannedDetailsSerializer(required=False, default=dict)
     caption = serializers.CharField(min_length=1, max_length=3000, trim_whitespace=False)  # LinkedIn's post text limit
     scheduled_at = _optional_local_time()  # None = no date planned yet
-    # Targeted post: LinkedIn geo ids of the follower countries it is shown to ([] = everyone)
-    target_geos = serializers.ListField(child=serializers.RegexField(r"^\d{1,20}$"), required=False, default=list, max_length=MAX_TARGET_COUNTRIES)
+    # Targeted post: LinkedIn ids of the follower countries, industries and seniority levels it is shown to ([] = any)
+    target_geos = _target_ids()
+    target_industries = _target_ids()
+    target_seniorities = _target_ids()
     # Required: what the post aims for (Brand awareness, Leads, Sales or Engagement)
     goal = choice(GOALS)
     topic = OptionalTextField(200)
@@ -273,6 +279,8 @@ class PlannedPostSerializer(serializers.Serializer):
     caption = serializers.ReadOnlyField()
     images = serializers.SerializerMethodField()
     target_geos = serializers.SerializerMethodField()
+    target_industries = serializers.SerializerMethodField()
+    target_seniorities = serializers.SerializerMethodField()
     scheduled_at = IsoDateTimeField()
     scheduled_at_local = serializers.SerializerMethodField()
     scheduled_day_local = serializers.SerializerMethodField()
@@ -303,6 +311,12 @@ class PlannedPostSerializer(serializers.Serializer):
 
     def get_target_geos(self, p: PlannedPost) -> list[dict]:
         return p.target_geos or []
+
+    def get_target_industries(self, p: PlannedPost) -> list[dict]:
+        return p.target_industries or []
+
+    def get_target_seniorities(self, p: PlannedPost) -> list[dict]:
+        return p.target_seniorities or []
 
     def get_images(self, p: PlannedPost) -> list[dict]:
         # The stored name doubles as the image's id: it is random and changes when the file does (safe to cache)

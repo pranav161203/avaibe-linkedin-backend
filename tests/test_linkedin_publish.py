@@ -124,13 +124,15 @@ class PostNowTests(TestCase):
         self.assertEqual(sent["content"], {"multiImage": {"images": [{"id": "urn:li:image:C1"}, {"id": "urn:li:image:C2", "altText": "Campus"}]}})
         self.assertEqual(Post.objects.get(ref=p.ref).format, "image")
 
-    def test_a_targeted_post_goes_only_to_followers_in_chosen_countries(self):
+    def test_a_targeted_post_goes_only_to_matching_followers(self):
         from datetime import date
 
         day = date(2026, 12, 1)
         for name, count in (("United Arab Emirates", 1041), ("India", 2975), ("Georgia", 12)):
             PageAudience.objects.create(account=self.acc, as_of=day, audience="followers", total=4701, dimension="country", value=name, count=count)
         PageAudience.objects.create(account=self.acc, as_of=day, audience="followers", total=4701, dimension="location", value="Dubai", count=900)
+        for dim, name, count in (("seniority", "Senior", 1480), ("seniority", "Manager", 315), ("industry", "Education", 150)):
+            PageAudience.objects.create(account=self.acc, as_of=day, audience="followers", total=4701, dimension=dim, value=name, count=count)
         LinkedInName.objects.bulk_create(
             [
                 LinkedInName(kind="geo", code="104305776", name="United Arab Emirates"),
@@ -138,36 +140,51 @@ class PostNowTests(TestCase):
                 # The country and the US state share a name: left out rather than guessed
                 LinkedInName(kind="geo", code="106315325", name="Georgia"),
                 LinkedInName(kind="geo", code="103950076", name="Georgia"),
+                LinkedInName(kind="seniorities", code="4", name="Senior"),
+                LinkedInName(kind="seniorities", code="5", name="Manager"),
+                LinkedInName(kind="industries", code="69", name="Education"),
             ]
         )
         with as_owner():
-            r = self.client.get(f"/api/v1/accounts/{self.acc.id}/target-countries")
+            r = self.client.get(f"/api/v1/accounts/{self.acc.id}/targets")
             self.assertEqual(
                 r.json(),
                 {
                     "followers": 4701,
-                    "countries": [
+                    "geos": [
                         {"code": "102713980", "name": "India", "followers": 2975},
                         {"code": "104305776", "name": "United Arab Emirates", "followers": 1041},
                     ],
+                    "industries": [{"code": "69", "name": "Education", "followers": 150}],
+                    "seniorities": [{"code": "4", "name": "Senior", "followers": 1480}, {"code": "5", "name": "Manager", "followers": 315}],
                 },
             )
-            body = {"account_id": self.acc.id, "caption": "Open day", "goal": "brand", "target_geos": ["104305776"]}
+            body = {"account_id": self.acc.id, "caption": "Open day", "goal": "brand", "target_geos": ["104305776"], "target_seniorities": ["4", "5"]}
             made = self.client.post("/api/v1/planner", body, format="json").json()
             self.assertEqual(made["target_geos"], [{"code": "104305776", "name": "United Arab Emirates"}])
+            self.assertEqual(made["target_seniorities"], [{"code": "4", "name": "Senior"}, {"code": "5", "name": "Manager"}])
+            self.assertEqual(made["target_industries"], [])
             bad = self.client.post("/api/v1/planner", {**body, "target_geos": ["106315325"]}, format="json")
             self.assertEqual((bad.status_code, bad.json()["detail"][0]["loc"]), (422, ["target_geos"]))
+            bad = self.client.post("/api/v1/planner", {**body, "target_industries": ["4"]}, format="json")
+            self.assertEqual(bad.json()["detail"][0], {"loc": ["target_industries"], "msg": "Choose from the page's follower industries"})
             self.assertEqual(self.client.post(f"/api/v1/planner/{made['id']}/publish").status_code, 200)
         [sent] = self.fake.posts
-        self.assertEqual(sent["distribution"]["targetEntities"], [{"geoLocations": ["urn:li:geo:104305776"]}])
+        self.assertEqual(
+            sent["distribution"]["targetEntities"],
+            [{"geoLocations": ["urn:li:geo:104305776"], "seniorities": ["urn:li:seniority:4", "urn:li:seniority:5"]}],
+        )
 
         # A country already on a post stays valid after the follower list changes; clearing it posts to everyone
-        p = self.planned(target_geos=[{"code": "999", "name": "Elsewhere"}])
+        p = self.planned(target_geos=[{"code": "999", "name": "Elsewhere"}], target_industries=[{"code": "96", "name": "IT Services"}])
         with as_owner():
             r = self.client.put(
-                f"/api/v1/planner/{p.id}", {"account_id": self.acc.id, "caption": "x", "goal": "brand", "target_geos": ["999"]}, format="json"
+                f"/api/v1/planner/{p.id}",
+                {"account_id": self.acc.id, "caption": "x", "goal": "brand", "target_geos": ["999"], "target_industries": ["96"]},
+                format="json",
             )
             self.assertEqual(r.json()["target_geos"], [{"code": "999", "name": "Elsewhere"}])
+            self.assertEqual(r.json()["target_industries"], [{"code": "96", "name": "IT Services"}])
             r = self.client.put(f"/api/v1/planner/{p.id}", {"account_id": self.acc.id, "caption": "x", "goal": "brand"}, format="json")
             self.assertEqual(r.json()["target_geos"], [])
 

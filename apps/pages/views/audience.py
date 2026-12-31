@@ -8,7 +8,7 @@ from rest_framework.response import Response
 
 from apps.accounts.auth.permissions import check_account
 from apps.analytics.services.metrics import page_audience_shares
-from apps.pages.services import follower_countries
+from apps.pages.services import follower_targets
 from common.constants.posts import PAGE_DAILY_FIELDS
 from core.models import PageAudience, PageDaily
 
@@ -47,7 +47,8 @@ def page_audience(request, account_id: int):
 
 
 @api_view(["GET"])
-def target_countries(request, account_id: int):
-    """The countries the page's followers are in, for targeting a post (from the last LinkedIn sync)."""
+def targets(request, account_id: int):
+    """The countries, industries and seniority levels of the page's followers, for targeting a post (from the last
+    LinkedIn sync)."""
     check_account(request.user, account_id)
-    return Response(follower_countries(account_id))
+    return Response(follower_targets(account_id))

@@ -4,6 +4,14 @@ Confirmed decisions, newest first. Add one here when the product owner decides s
 decision marked **owner** is changed only by the product owner.
 
 
+## 2026-12-31: Targeted posts by industry and seniority too
+
+Targeting now also takes the page's follower industries and seniority levels, from the same sync data and LinkedIn ids
+(`TARGET_KINDS` in common/constants/publishing.py). They go into the one target LinkedIn takes: several values of one
+kind are alternatives, and the kinds chosen narrow it together (LinkedIn's docs show this one-object shape but don't
+spell out how kinds combine, so the editor's reach is an estimate that treats them as independent). The countries
+endpoint became `GET /accounts/<id>/targets` with all three lists.
+
 ## 2026-12-30: Targeted posts by follower country
 
 Reviewers asked for audience targeting. LinkedIn's Posts API takes a target for organic company page posts

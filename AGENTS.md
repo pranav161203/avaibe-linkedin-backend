@@ -100,7 +100,7 @@ avaibe-linkedin-backend/
 │   │   └── urls.py, serializers.py (sign-in, sign-up, company, members, invitations)
 │   ├── pages/                The LinkedIn company pages a company tracks (model `Account`), their audience and
 │   │   │                     daily numbers
-│   │   ├── services.py       follower_countries / resolve_targets: the countries a post can be targeted to
+│   │   ├── services.py       follower_targets / resolve_targets: the countries, industries and seniorities a post can target
 │   │   └── views/ (pages, audience), urls.py, serializers.py
 │   ├── brand/                The Brand screen: the company knowledge base, each page's shared documents
 │   │   │                     (checklist, competitors) and the company's content topics
