@@ -27,11 +27,13 @@ from common.conf import news_keys
 from common.constants.markets import COUNTRIES
 from common.constants.news import (
     NEWS_API_KEYWORDS,
+    NEWS_API_RESERVED,
     NEWS_FAILED_RETRY_MINUTES,
     NEWS_FETCH_LOG_DAYS,
     NEWS_MAX_AGE_DAYS,
     NEWS_MAX_ARTICLES,
     NEWS_MAX_COUNTRIES,
+    NEWS_NOISE_WORDS,
     NEWS_SOURCE_TIMEOUT,
     NEWS_SOURCES,
     NEWS_SUMMARY_CHARS,
@@ -47,6 +49,7 @@ log = logging.getLogger(__name__)
 LIMIT_NOTE = "Limit reached"
 _TRACKING = re.compile(r"^(utm_|fbclid$|gclid$|mc_|ref$|cmp$)")
 _PLAIN_WORD = re.compile(r"^[A-Za-z0-9]+$")
+_NOISE = re.compile(r"\b(" + "|".join(NEWS_NOISE_WORDS) + r")\b", re.I)
 
 
 def topics(profile: dict) -> dict:
@@ -66,9 +69,10 @@ def feed_key(topic: str, scope: str, countries: list[str], keywords: list[str]) 
     return hashlib.sha256("|".join([topic, scope, ",".join(countries), ",".join(keywords)]).encode()).hexdigest()
 
 
-def latest(topic: str, scope: str, profile: dict) -> dict:
+def latest(topic: str, scope: str, profile: dict, ask_apis: bool = True) -> dict:
     """Up to NEWS_MAX_ARTICLES articles about topic, worldwide (scope "world") or from the company's target countries
-    ("market"). Sources are asked only when their rules say so; the rest comes from memory and the database."""
+    ("market"). Sources are asked only when their rules say so; the rest comes from memory and the database.
+    ask_apis=False reads the feeds and what the news APIs already saved, without asking them (no quota spent)."""
     countries = profile["target_countries"][:NEWS_MAX_COUNTRIES]
     if topic == "market":
         scope = "market"
@@ -81,7 +85,7 @@ def latest(topic: str, scope: str, profile: dict) -> dict:
 
     live_key = f"news:live:{key}"
     live = cache.get(live_key)
-    due = [p for p in _stored_sources(topic) if _due(p, key, now)]
+    due = [p for p in _stored_sources(topic) if ask_apis and _due(p, key, now)]
     calls = [] if live else _rss_calls(topic, scope, where, keywords)
     calls += [(p, _api_call(p, keywords, where), None) for p in due]
     with ThreadPoolExecutor(max_workers=max(1, len(calls))) as pool:
@@ -101,7 +105,7 @@ def latest(topic: str, scope: str, profile: dict) -> dict:
             _save(provider, key, topic, scope, where, articles, note, now)
 
     stored = _stored_articles(key)
-    articles = _merge(live["articles"] + stored)
+    articles = _merge([a for a in live["articles"] + stored if _relevant(a, topic)])
     counts: dict[str, int] = {}
     for a in articles:
         counts[a["provider"]] = counts.get(a["provider"], 0) + 1
@@ -285,9 +289,20 @@ def _stored_status(provider: str, key: str, count: int) -> dict:
 # ------------------------------------------------------------------ one list from many sources
 
 
+def _relevant(a: Article, topic: str) -> bool:
+    """Not a game or horoscope, and (for a topic whose keyword search is noisy) a news API story whose headline is
+    about the topic. Publisher feeds are about their topic already."""
+    if _NOISE.search(a["title"]):
+        return False
+    words = NEWS_TOPICS[topic].get("api_title_words")
+    return a["provider"] == "rss" or not words or bool(re.search(rf"\b({words})\b", a["title"], re.I))
+
+
 def _merge(articles: list[Article]) -> list[Article]:
     """One copy of each story (same address, or the same headline from another source), dropping ones older than
-    NEWS_MAX_AGE_DAYS; newest first, then the ones without a date."""
+    NEWS_MAX_AGE_DAYS; newest first, then the ones without a date. Publisher feeds are about their topic while a news
+    API keyword search also returns stories that only mention a word, so feed articles get the places first, all but
+    NEWS_API_RESERVED of them; API results fill the rest."""
     oldest = (now_utc() - timedelta(days=NEWS_MAX_AGE_DAYS)).isoformat()
     # A copy with a summary and a picture beats a bare one
     ranked = sorted(articles, key=lambda a: (not a["summary"], not a["image"]))
@@ -302,7 +317,9 @@ def _merge(articles: list[Article]) -> list[Article]:
         seen |= keys
         out.append(a)
     out.sort(key=lambda a: a["published_at"] or "", reverse=True)
-    return out[:NEWS_MAX_ARTICLES]
+    feeds = [a for a in out if a["provider"] == "rss"][: NEWS_MAX_ARTICLES - NEWS_API_RESERVED]
+    rest = [a for a in out if a["provider"] != "rss"][: NEWS_MAX_ARTICLES - len(feeds)]
+    return sorted(feeds + rest, key=lambda a: a["published_at"] or "", reverse=True)
 
 
 def _address(url: str) -> str:

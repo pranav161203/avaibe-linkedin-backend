@@ -53,7 +53,7 @@ The planned tables of the LinkedIn Intelligence plan (raw / clean / features / r
 
 | Model | Table | One row per | Key columns and rules |
 |---|---|---|---|
-| `PlannedPost` | `planned_posts` | Planned post | account, ref, format, caption, image_file, media_file, details (JSON: carousel, poll), scheduled_at, status (draft → approved → published), goal, topic, approved_at, auto_publish (post by itself at scheduled_at), publish_attempted_at (the single scheduled attempt), publish_error (why a scheduled post didn't go out), published_at, linkedin_urn, post (the tracked post once published) |
+| `PlannedPost` | `planned_posts` | Planned post | account, ref, format, caption, images (JSON list of {file, alt}, 1 to 20; 2 or more = multi-image post), media_file, details (JSON: carousel, poll), target_geos (JSON list of {code, name}: follower countries a targeted post is shown to; [] = everyone), scheduled_at, status (draft → approved → published), goal, topic, approved_at, auto_publish (post by itself at scheduled_at), publish_attempted_at (the single scheduled attempt), publish_error (why a scheduled post didn't go out), published_at, linkedin_urn, post (the tracked post once published) |
 
 ## LinkedIn connection (`linkedin.py`) → `linkedin_connect`
 
@@ -81,7 +81,8 @@ The planned tables of the LinkedIn Intelligence plan (raw / clean / features / r
 | Model | Table | One row per | Key columns and rules |
 |---|---|---|---|
 | `SuggestionDecision` | `suggestion_decisions` | Page × suggestion key | status (implemented, later, not implemented), until, decided_by. Unique (account, key) |
-| `SuggestionRecord` | `suggestion_records` | Implemented / not implemented suggestion | key, title, area, status, before (JSON numbers), verdict, note, verdict_by |
+| `SuggestionRecord` | `suggestion_records` | Implemented / not implemented suggestion | key, title, area, status, before (JSON numbers), how (what the app saw; empty = marked by hand), verdict, note, verdict_by |
+| `SuggestionSeen` | `suggestions_seen` | Data-driven suggestion while shown | key (lead ids dropped), title, area, first_seen, last_seen. Unique (account, key) |
 
 ## AI and knowledge (`ai.py`, `knowledge.py`) → `ai`, `content`
 

@@ -21,13 +21,17 @@ class PlannedPost(models.Model):
     # poll) or on LinkedIn by hand and marked as posted. Either way it is then tracked in Data.
     format = models.CharField(max_length=20, default="text", db_index=True)
     caption = models.TextField()
-    image_file = models.CharField(max_length=300, null=True, blank=True)  # file name inside UPLOAD_DIR
+    # Image posts: [{"file": name inside UPLOAD_DIR, "alt": text or None}] in posting order. One image is an image post,
+    # 2 to 20 a multi-image post
+    images = models.JSONField(default=list, blank=True)
     # Carousel PDF or video file for review before posting by hand (file name inside UPLOAD_DIR)
     media_file = models.CharField(max_length=300, null=True, blank=True)
     media_name = models.CharField(max_length=300, null=True, blank=True)  # original file name, for display
     # Format-specific fields, e.g. poll question/options, article title/link, carousel document title
     details = models.JSONField(default=dict, blank=True)
-    image_alt = models.CharField(max_length=300, null=True, blank=True)
+    # Targeted post: [{"code": LinkedIn geo id, "name"}], shown in the feed only to followers in these countries ([] =
+    # everyone). The app sends it when it posts; for posts made by hand it is shown so the poster sets the same.
+    target_geos = models.JSONField(default=list, blank=True)
     scheduled_at = models.DateTimeField(null=True, blank=True, db_index=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="draft", db_index=True)
     # What the post aims for: required on Create post (older drafts may be empty until edited)

@@ -419,7 +419,13 @@ class IdeasRunTests(TestCase):
             "confidence_reason": "Small sample",
             "effort": "medium",
             "measure": {"metric": "Clicks", "period": "4 weeks", "target": "}, {"},
+            "draft_caption": "Schools are adopting AI tutors. Here is what that means for principals.",
+            # one story from the news list (copied a little differently), one invented
+            "sources": [{"title": "Schools adopt AI", "url": "http://www.news.example/ai/"}, {"title": "Made up", "url": "https://fake.example/x"}],
         }
+        news = Brief(
+            "- Schools adopt AI (Paper, 2026-12-28) [https://news.example/ai]", [{"title": "Schools adopt AI", "url": "https://news.example/ai"}]
+        )
         result = ideas.IdeasResult.model_validate({"situation": "Thin data.", "ideas": [idea], "data_gaps": []})
         url = f"/api/v1/ai/ideas?account_id={self.acc.id}"
         with as_owner(), mock.patch("apps.ai.llm.configured", return_value=True):
@@ -430,13 +436,22 @@ class IdeasRunTests(TestCase):
                 self.assertTrue(self.client.get(url).json()["running"])
                 again = self.client.post("/api/v1/ai/ideas", {"account_id": self.acc.id}, format="json")
                 self.assertEqual(again.status_code, 400)
-            with mock.patch("apps.ai.services.ideas.call_ideas", return_value=Reply(result, 10, 5, Decimal("0"))):
+            with (
+                mock.patch("apps.ai.services.ideas.news_brief.for_ideas", return_value=news),
+                mock.patch("apps.ai.services.ideas.call_ideas", return_value=Reply(result, 10, 5, Decimal("0"))) as call,
+            ):
                 background.finish(AIRun.objects.get(id=r.json()["id"]), ideas._write_ideas)
+            self.assertIn("<untrusted_news>", call.call_args.args[1])  # the AI gets the current stories
             state = self.client.get(url).json()
             self.assertEqual((state["running"], state["error"], state["latest"]["focus"]), (False, None, "Schools"))
             self.assertEqual(state["latest"]["result"]["ideas"][0]["measure"], {"metric": "Clicks", "period": "4 weeks", "target": ""})
+            self.assertEqual(state["latest"]["result"]["ideas"][0]["sources"], [{"title": "Schools adopt AI", "url": "https://news.example/ai"}])
 
-            with in_place, mock.patch("apps.ai.services.ideas.call_ideas", side_effect=AIError("The AI service is busy. Try again in a minute.")):
+            with (
+                in_place,
+                mock.patch("apps.ai.services.ideas.news_brief.for_ideas", side_effect=RuntimeError("feeds down")),  # ideas still run
+                mock.patch("apps.ai.services.ideas.call_ideas", side_effect=AIError("The AI service is busy. Try again in a minute.")),
+            ):
                 self.assertEqual(self.client.post("/api/v1/ai/ideas", {"account_id": self.acc.id}, format="json").status_code, 202)
             state = self.client.get(url).json()
             self.assertEqual(state["error"], "The AI service is busy. Try again in a minute.")
@@ -641,19 +656,71 @@ class FreeAIServiceTests(TestCase):
         by_topic = {
             "world": [art("Grade 12 exam results published", "20"), art("Football final tonight", "21")],
             "edtech": [art("Schools adopt AI tutors", "19")],
+            "linkedin": [
+                art("TikTok tests a new shop format", "18"),
+                {**art("LinkedIn adds video to newsletters", "17"), "provider": "rss"},
+                {**art("LinkedIn puzzle answers for today", "16"), "provider": "gnews"},  # a news API result: not first
+            ],
         }
         with (
             mock.patch("apps.ai.llm.provider", return_value="openrouter"),
             mock.patch("apps.ai.services.news_brief.news.topics", return_value={"topics": [{"key": k} for k in by_topic]}),
-            mock.patch("apps.ai.services.news_brief.news.latest", side_effect=lambda key, scope, profile: {"articles": by_topic[key]}),
+            mock.patch("apps.ai.services.news_brief.news.latest", side_effect=lambda key, scope, profile, ask_apis=True: {"articles": by_topic[key]}),
         ):
             brief = research.research(self.acc, {"topic": "Exam season", "caption": "Our exam results dashboard"}, None)
             self.assertIn("Grade 12 exam results published", brief.text)
             self.assertNotIn("Football", brief.text)  # only matching articles when some match
             self.assertEqual((brief.sources[0]["url"], brief.searches, brief.cost), ("https://news.example/20", 0, 0))
-            # Trends take every topic in turn
+            # Trends: news about LinkedIn itself first, then every topic in turn; world headlines are left out
             urls = [s["url"] for s in trends.research_trends(self.acc).sources]
-            self.assertEqual(urls, ["https://news.example/20", "https://news.example/19", "https://news.example/21"])
+            self.assertEqual(urls, ["https://news.example/17", "https://news.example/19", "https://news.example/18", "https://news.example/16"])
+
+    def test_an_idea_built_on_a_story_finds_it_by_its_words(self):
+        from apps.ai.services.news_brief import story_for
+
+        news = [
+            {
+                "title": "UAE EdTech company reaches more than 2.3 million students through AI-powered learning",
+                "url": "https://n.example/1",
+                "summary": "Alef Education says 246,326 students in 518 schools across all seven emirates used its platform.",
+            },
+            {"title": "Banks raise rates as inflation cools", "url": "https://n.example/2"},
+            {"title": "New rules for school buses in winter", "url": "https://n.example/3"},
+        ]
+        idea = "AI in schools: what Alef's scale means. Alef Education reached 2.3 million students, 518 schools in all seven emirates."
+        self.assertEqual(story_for(idea, news)["url"], "https://n.example/1")
+        self.assertIsNone(story_for("Run a poll for school leaders about their technology priority", news))
+
+    def test_trend_sources_match_links_copied_slightly_differently(self):
+        from apps.ai.services.news_brief import link_key
+
+        self.assertEqual(link_key("https://www.news.example/story/?utm_source=x"), link_key("http://news.example/story"))
+        self.assertNotEqual(link_key("https://news.example/story"), link_key("https://news.example/other"))
+
+    def test_news_topics_read_the_target_countries_first(self):
+        from apps.ai.services import news_brief
+
+        calls = []
+
+        def latest(key, scope, profile, ask_apis=True):
+            calls.append((key, scope, ask_apis))
+            return {"articles": [{"title": f"{key} {scope}", "url": f"https://n.example/{key}/{scope}"}]}
+
+        profile = {"target_countries": ["AE"]}
+        with mock.patch("apps.ai.services.news_brief.news.latest", side_effect=latest):
+            self.assertEqual([a["title"] for a in news_brief._target_first({"key": "edtech"}, profile)], ["edtech market", "edtech world"])
+            self.assertEqual(calls[-1], ("edtech", "market", False))  # the local list spends no news API quota
+            self.assertEqual(len(news_brief._target_first({"key": "world", "worldwide_only": True}, profile)), 1)
+            self.assertEqual(len(news_brief._target_first({"key": "edtech"}, {"target_countries": []})), 1)
+
+        world = [
+            {"title": "Global API story", "url": "https://n.example/1", "provider": "gnews"},
+            {"title": "Feed story", "url": "https://n.example/2", "provider": "rss"},
+            {"title": "UAE schools adopt AI", "url": "https://n.example/3", "provider": "gnews"},
+        ]
+        with mock.patch("apps.ai.services.news_brief.news.latest", return_value={"articles": world}):
+            ranked = news_brief._target_first({"key": "edtech", "worldwide_only": True}, profile)
+        self.assertEqual([a["title"] for a in ranked], ["UAE schools adopt AI", "Feed story", "Global API story"])
 
 
 class WritingGuideTests(TestCase):

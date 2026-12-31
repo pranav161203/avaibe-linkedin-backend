@@ -12,10 +12,11 @@ from statistics import median
 from typing import Any
 
 from apps.analytics.services import performance as a
-from apps.analytics.services import reports
+from apps.analytics.services import reports, timing
 from apps.workspace.services import market
-from common.constants.suggestions import GROUP_MIN_POSTS, HIGH_CONFIDENCE_POSTS
-from common.timeutil import local_zone, now_utc, slot_label
+from common.constants.publishing import PLANNED_FORMATS
+from common.constants.suggestions import DECLINE_MIN_POSTS, GROUP_MIN_POSTS, HIGH_CONFIDENCE_POSTS, LEVER_MIN_LIFT
+from common.timeutil import local_zone, next_slot_start, now_utc
 from core.models import Post
 
 FORMAT_NAMES = {
@@ -27,6 +28,9 @@ FORMAT_NAMES = {
     "text": "text",
     "untagged": "untagged",
 }
+
+# A post format as stored on a post → the format to pick in Create post
+PLANNED_BY_POST_FORMAT = {v: k for k, v in PLANNED_FORMATS.items()}
 
 
 def _pct(x: float) -> str:
@@ -201,43 +205,24 @@ def build(posts: list[Post]) -> dict[str, Any]:
         )
 
     if not rows or baseline is None:
-        return {"metric": metric, "metric_label": mlabel, "baseline": baseline, "checkpoint": cp, "suggestions": out}
+        return {"metric": metric, "metric_label": mlabel, "baseline": baseline, "checkpoint": cp, "suggestions": out, "levers": None}
 
-    # ---------------------------------------------------------------- timing
+    # ---------------------------------------------------------------- the proven levers
+    # The best slot, format and topic are not cards of their own: Content's post ideas use them, and each idea shows
+    # which one it follows (Suggestions page). Only a clear lead (10%+ over the typical post) counts.
+    levers: dict[str, Any] = {"slot": None, "format": None, "topic": None}
     hm = reports.heatmap(posts, cp, metric, None)
     best = hm["suggestion"]
     if best and best["median"] > baseline:
         lift = best["median"] / baseline - 1
-        out.append(
-            _s(
-                id="timing",
-                category="timing",
-                priority="medium" if lift >= 0.1 else "low",
-                title=f"Schedule upcoming posts on {best['day']}, {best['slot']} ({zone})",
-                when=f"{best['day']}s, {best['slot']} {zone} time",
-                who=f"Your current audience, weighted to viewers in {place}" if has_audience else "Your current audience",
-                why=[
-                    f"{best['posts']} posts in this slot had a median of {_n(best['median'])} {mlabel}, vs {_n(baseline)} across all posts ({_pct(lift)}).",
-                    "Strongest slot with sufficient posts for comparison; slots with fewer posts are excluded.",
-                ],
-                boost="Puts upcoming posts in the slot where your own posts have reached the most people so far.",
-                risk=(
-                    "Concentrating all posts in one slot can cause posts to compete and fatigue followers; "
-                    "the advantage may also reflect the topics posted then. Continue testing one other slot each week."
-                ),
-                confidence=_confidence(
-                    best["posts"],
-                    _share(
-                        rows,
-                        metric,
-                        baseline,
-                        lambda r: r.post.time_known and r.local.strftime("%A") == best["day"] and slot_label(r.local) == best["slot"],
-                    ),
-                ),
-                measure={"metric": f"Median {mlabel} of the next 4 posts in this slot", "period": "4 weeks", "target": f"Above {_n(baseline)}"},
-                action={"label": "See heatmap", "to": "/data?tab=timing"},
-            )
-        )
+        if lift >= LEVER_MIN_LIFT:
+            levers["slot"] = {
+                "day": best["day"],
+                "slot": best["slot"],
+                "lift": round(lift, 2),
+                "posts": best["posts"],
+                "next_at": next_slot_start(best["day"], best["slot"], skip=lambda d: "holiday" in timing.day_labels(d)),
+            }
     else:
         cells = sorted((c for c in hm["cells"] if c["median"] is not None), key=lambda c: c["median"], reverse=True)[:2]
         if cells:
@@ -276,30 +261,14 @@ def build(posts: list[Post]) -> dict[str, Any]:
     if fmts:
         top = max(fmts, key=lambda f: f[fkey])
         lift = top[fkey] / baseline - 1
-        if lift >= 0.1:
-            name = FORMAT_NAMES.get(top["format"], top["format"])
-            n = _count(top, has_audience)
-            out.append(
-                _s(
-                    id="format",
-                    category="format",
-                    priority="medium",
-                    title=f"Use more {name} posts",
-                    when="1–2 of your next 4 posts",
-                    who=deciders[0].upper() + deciders[1:] if has_audience else "Your current audience",
-                    why=[
-                        f"{n} {name} posts{' with audience data' if has_audience else ''} reached a median of {_n(top[fkey])} {mlabel}, vs {_n(baseline)} overall ({_pct(lift)}).",
-                    ],
-                    boost=f"{name.capitalize()} posts have already reached more people than your typical post, without a change of topic.",
-                    risk=(
-                        "Over-reliance on one format can make the feed repetitive and reduce engagement. "
-                        "Some formats (video, carousels) require more effort; quality may suffer if rushed."
-                    ),
-                    confidence=_confidence(n, _share(rows, metric, baseline, lambda r: r.post.format == top["format"])),
-                    measure={"metric": f"Median {mlabel} of the new {name} posts", "period": "4 weeks", "target": f"Above {_n(baseline)}"},
-                    action={"label": "Compare formats", "to": "/data?tab=formats"},
-                )
-            )
+        if lift >= LEVER_MIN_LIFT:
+            levers["format"] = {
+                "format": top["format"],
+                "name": FORMAT_NAMES.get(top["format"], top["format"]),
+                "planned": PLANNED_BY_POST_FORMAT.get(top["format"]),
+                "lift": round(lift, 2),
+                "posts": _count(top, has_audience),
+            }
 
     # ---------------------------------------------------------------- topics
     gkey = "median_target_impressions" if has_audience else "median_impressions"
@@ -313,30 +282,8 @@ def build(posts: list[Post]) -> dict[str, Any]:
         best_t = max(topics, key=lambda g: g[gkey])
         worst_t = min(topics, key=lambda g: g[gkey])
         lift = best_t[gkey] / baseline - 1
-        if lift >= 0.1:
-            out.append(
-                _s(
-                    id="topic-more",
-                    category="topic",
-                    priority="medium",
-                    title=f"Increase posts on “{best_t['key']}” with a new angle",
-                    when="1 of your next 3 posts",
-                    who=deciders[0].upper() + deciders[1:] if has_audience else "Your current audience",
-                    why=[
-                        f"{_count(best_t, has_audience)} posts on this topic{suffix} reached a median of {_n(best_t[gkey])} {mlabel}, vs {_n(baseline)} overall ({_pct(lift)})."
-                    ],
-                    boost="This topic has already reached more people than your typical post.",
-                    risk="Repeating the same angle causes topic fatigue and lower reach. Vary the angle (case study, checklist, opinion, question).",
-                    confidence=_confidence(_count(best_t, has_audience), _share(rows, metric, baseline, lambda r: r.post.topic == best_t["key"])),
-                    measure={
-                        "metric": f"Median {mlabel} of the next posts on this topic",
-                        "period": "4–6 weeks",
-                        "target": f"Stays above {_n(baseline)}",
-                    },
-                    action={"label": "Topic analysis", "to": "/data?tab=content"},
-                    topic=best_t["key"],
-                )
-            )
+        if lift >= LEVER_MIN_LIFT:
+            levers["topic"] = {"topic": best_t["key"], "lift": round(lift, 2), "posts": _count(best_t, has_audience)}
         drop = worst_t[gkey] / baseline - 1
         if worst_t["key"] != best_t["key"] and drop <= -0.2:
             out.append(
@@ -416,10 +363,13 @@ def build(posts: list[Post]) -> dict[str, Any]:
 
     w30 = next((w for w in cons["windows"] if w["days"] == 30), None)
     trend_key = "target_impressions_trend" if has_audience else "median_impressions_trend"
-    if w30 and w30.get(trend_key) == "declining":
+    declining = w30 and w30.get(trend_key) == "declining"
+    n_cur = _count(w30["current"], has_audience) if declining else 0
+    n_prev = _count(w30["previous"], has_audience) if declining else 0
+    # One weak post is not a drop: both 30-day windows need enough posts for their medians to mean something
+    if declining and min(n_cur, n_prev) >= DECLINE_MIN_POSTS:
         mkey = "median_target_impressions" if has_audience else "median_impressions"
         cur, prev = w30["current"], w30["previous"]
-        n_cur, n_prev = _count(cur, has_audience), _count(prev, has_audience)
         change = cur[mkey] / prev[mkey] - 1  # "declining" means both medians exist and the earlier one is above 0
         out.append(
             _s(
@@ -437,7 +387,7 @@ def build(posts: list[Post]) -> dict[str, Any]:
                 risk="Over-reacting to a short dip may abandon effective tactics. Review the lowest posts first and change one variable at a time.",
                 confidence=_confidence(min(n_cur, n_prev)),
                 measure={"metric": f"30-day median {mlabel}", "period": "Next 30 days", "target": "Back to the previous level"},
-                action={"label": "Lowest posts", "to": "/data?tab=rankings"},
+                action={"label": "Compare posts", "to": "/data?tab=rankings"},
             )
         )
 
@@ -450,4 +400,5 @@ def build(posts: list[Post]) -> dict[str, Any]:
         "checkpoint": cp,
         "generated_at": now_utc().isoformat(),
         "suggestions": out,
+        "levers": levers,
     }

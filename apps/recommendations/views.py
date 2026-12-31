@@ -8,8 +8,9 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
 from apps.accounts.auth.permissions import allowed_account_ids, check_account
-from apps.recommendations.serializers import DecisionSerializer, SuggestionDecisionSerializer, VerdictSerializer
+from apps.recommendations.serializers import CheckSerializer, DecisionSerializer, SuggestionDecisionSerializer, VerdictSerializer
 from apps.recommendations.services import decisions as suggestion_decisions
+from apps.recommendations.services import detect
 from apps.recommendations.services import tracking as suggestion_tracking
 from common.params import int_param, validate
 from common.timeutil import now_utc
@@ -50,6 +51,14 @@ def decisions(request):
         },
     )
     return Response(_out(d))
+
+
+@api_view(["POST"])
+def check(request):
+    """Move suggestions the team followed, or that the data no longer shows, to Tracking by themselves."""
+    body = validate(CheckSerializer, request.data)
+    check_account(request.user, body["account_id"])
+    return Response({"moved": detect.check(body["account_id"], [dict(i) for i in body["items"]])})
 
 
 @api_view(["GET"])

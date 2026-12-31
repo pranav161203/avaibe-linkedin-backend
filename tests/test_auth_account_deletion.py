@@ -76,7 +76,7 @@ class DeleteAccountTests(AuthTestCase):
         files = ["review-test-image.png", "review-test-deck.pdf"]
         for f in files:
             (UPLOAD_DIR / f).write_bytes(b"x")
-        PlannedPost.objects.create(account=self.acc, caption="x", image_file=files[0], media_file=files[1])
+        PlannedPost.objects.create(account=self.acc, caption="x", images=[{"file": files[0], "alt": None}], media_file=files[1])
         c, _ = self.login("owner@avaibe.com", PASSWORD)
         self.assertEqual(c.post("/api/v1/auth/account/delete", {"password": PASSWORD, "company_name": "AVAIBE"}, format="json").status_code, 200)
         self.assertEqual([f for f in files if (UPLOAD_DIR / f).exists()], [])

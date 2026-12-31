@@ -2,8 +2,9 @@
 (its market profile, apps/workspace/services/market.py), set for each request by market.use_company(). Outside a request
 (tests, commands) local time is UTC with posting hours 8 AM to 8 PM."""
 
+from collections.abc import Callable
 from contextvars import ContextVar
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -82,6 +83,20 @@ def slot_label(local_dt: datetime) -> str:
         if start <= local_dt.hour < end:
             return label
     return outside_slot()
+
+
+def next_slot_start(day: str, slot: str, skip: Callable[[date], bool] = lambda d: False) -> str | None:
+    """The next start of a weekday's posting slot ("Friday", "2-4 PM"), at least an hour from now and on a date `skip`
+    doesn't rule out (a public holiday), as a local ISO time."""
+    start = next((h for h, _end, label in slots() if label == slot), None)
+    if start is None:
+        return None
+    now = to_local(now_utc())
+    for i in range(36):  # five weeks: enough to pass a holiday that falls on that weekday
+        d = datetime.combine((now + timedelta(days=i)).date(), time(start), tzinfo=local_zone())
+        if d.strftime("%A") == day and d >= now + timedelta(hours=1) and not skip(d.date()):
+            return d.isoformat()
+    return None
 
 
 def now_utc() -> datetime:

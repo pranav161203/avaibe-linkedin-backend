@@ -15,3 +15,9 @@ MEASURE_DAYS = 30
 # the "min_history" posts set in Settings (default 8), so one strong post cannot pick the winner.
 GROUP_MIN_POSTS = 3  # posts a format or topic needs before it is compared at all
 HIGH_CONFIDENCE_POSTS = 10  # posts behind a suggestion before it is called high confidence
+
+# A slot, format or topic is a "proven lever" (shown on Content's post ideas) only with this lead over the typical post
+LEVER_MIN_LIFT = 0.1
+
+# Posts each 30-day window needs before a drop in reach is flagged: with fewer, one weak post makes a "drop"
+DECLINE_MIN_POSTS = 5

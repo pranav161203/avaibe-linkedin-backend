@@ -40,3 +40,8 @@ PAGE_DAILY_FIELDS = [
     "unique_visitors",
     "new_followers",
 ]
+
+# A topic's reach is "rising" on the page (reports.rising_topics) with this many posts in each 30-day window and its
+# median impressions up by at least this share
+RISING_MIN_POSTS = 2
+RISING_MIN_CHANGE = 0.2

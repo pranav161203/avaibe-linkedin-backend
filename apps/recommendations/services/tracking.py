@@ -43,10 +43,12 @@ def page_numbers(account_id: int, start: datetime, end: datetime, checkpoint: st
     }
 
 
-def record_decision(account_id: int, key: str, previous: str | None, status: str | None, user_id: int, title: str, area: str) -> None:
+def record_decision(
+    account_id: int, key: str, previous: str | None, status: str | None, user_id: int | None, title: str, area: str, how: str = ""
+) -> None:
     """Keep the record in step with a decision (`previous`: the decision's status before this one). Implemented / Not
     implemented create or update this round's record; Later and Undo make the suggestion pending again, so this
-    round's record goes."""
+    round's record goes. `how`: what the app saw, when it moved the suggestion by itself (detect.py)."""
     rec = None
     if previous in TRACKED_STATUSES:
         rec = SuggestionRecord.objects.filter(account_id=account_id, key=key).order_by("-decided_at").first()
@@ -63,6 +65,7 @@ def record_decision(account_id: int, key: str, previous: str | None, status: str
         rec.verdict = rec.verdict_by_id = rec.verdict_at = None
         rec.note = ""
     rec.status = status
+    rec.how = how[:200]
     rec.title = (title or rec.title or key)[:300]
     rec.area = (area or rec.area)[:30]
     if status == "implemented" and not rec.before:
@@ -81,6 +84,7 @@ def record_out(rec: SuggestionRecord, now: datetime | None = None) -> dict[str, 
         "status": rec.status,
         "decided_at": decided.isoformat(),
         "decided_by": rec.decided_by.email if rec.decided_by_id else None,
+        "how": rec.how,
         "verdict": rec.verdict,
         "note": rec.note,
         "verdict_at": as_utc(rec.verdict_at).isoformat() if rec.verdict_at else None,

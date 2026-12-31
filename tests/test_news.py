@@ -137,6 +137,23 @@ class MergingTests(SimpleTestCase):
         self.assertEqual(merged[-1]["title"], "Undated")
         self.assertEqual(sum("launch" in a["title"].lower() for a in merged), 1)  # the copy with a summary wins
 
+    def test_feed_articles_are_not_crowded_out_by_newer_api_results(self):
+        older_feed = [_article(f"Feed {i}", f"https://f.example/{i}", f"2026-12-1{i}T10:00:00+00:00") for i in range(3)]
+        newer_api = [_article(f"API {i}", f"https://a.example/{i}", f"2026-12-2{i}T10:00:00+00:00", provider="gnews") for i in range(5)]
+        with mock.patch("apps.news.services.NEWS_MAX_ARTICLES", 4), mock.patch("apps.news.services.NEWS_API_RESERVED", 1):
+            merged = news._merge(newer_api + older_feed)
+        self.assertEqual([a["title"] for a in merged], ["API 4", "Feed 2", "Feed 1", "Feed 0"])  # newest first still
+
+    def test_noisy_api_stories_and_games_are_left_out(self):
+        on_topic = _article("LinkedIn adds video ads for company pages", "https://a.example/1", provider="newsdata")
+        mention = _article("LinkedIn is increasingly being used as a dating site", "https://a.example/2", provider="gnews")
+        game = _article("LinkedIn Pinpoint today: answers", "https://a.example/3", provider="newsdata")
+        feed = _article("How one firm grew on LinkedIn", "https://feed.example/4")
+        self.assertEqual([a for a in (on_topic, mention, game, feed) if news._relevant(a, "linkedin")], [on_topic, feed])
+        # Other topics keep every API story but games and horoscopes
+        horoscope = _article("Aquarius horoscope today", "https://a.example/5", provider="gnews")
+        self.assertEqual([a for a in (mention, horoscope) if news._relevant(a, "careers")], [mention])
+
     def test_api_searches_quote_anything_but_plain_words(self):
         self.assertEqual(
             news._api_query(["edtech", "e-learning", "learning management system", "AI", "fifth"]),

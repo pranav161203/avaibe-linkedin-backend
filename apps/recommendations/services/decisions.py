@@ -5,6 +5,8 @@ of what was decided is kept separately (apps/recommendations/services/tracking.p
 - Implemented: kept DONE_DAYS. After that the row goes, so if the problem still exists the suggestion comes back
   (e.g. "Post on the page this week" weeks later). If it was really fixed, the rule no longer fires anyway.
 - Not implemented: kept DISMISSED_DAYS, then the suggestion may be offered again.
+- Page set-up items (tagline, custom button...) are one-time changes on LinkedIn: once done or removed, they stay
+  closed for good. "Post this week" (page:active) is not one of them: it comes back whenever the page goes quiet.
 - Claude ideas and brand trends: only the latest run is shown, so decisions on older runs are removed.
 """
 
@@ -18,6 +20,8 @@ from core.models import AIRun, SuggestionDecision
 
 DONE_DAYS = 90
 DISMISSED_DAYS = 180
+PAGE_SETUP = "rule:page:"
+PAGE_ACTIVE = "rule:page:active"
 _RUN_KEY = re.compile(r"^(ai|trend):(\d+):\d+$")
 _RUN_KIND = {"ai": "ideas", "trend": "trends"}
 
@@ -28,7 +32,8 @@ def tidy(account_id: int) -> int:
     qs = SuggestionDecision.objects.filter(account_id=account_id)
     stale = Q(status="later", until__lte=now) | Q(status="implemented", updated_at__lt=now - timedelta(days=DONE_DAYS))
     stale |= Q(status="not_implemented", updated_at__lt=now - timedelta(days=DISMISSED_DAYS))
-    removed, _ = qs.filter(stale).delete()
+    one_time = Q(key__startswith=PAGE_SETUP) & ~Q(key=PAGE_ACTIVE) & ~Q(status="later")
+    removed, _ = qs.filter(stale).exclude(one_time).delete()
 
     latest = {
         prefix: AIRun.objects.filter(account_id=account_id, kind=kind, status="ok").values_list("id", flat=True).first()

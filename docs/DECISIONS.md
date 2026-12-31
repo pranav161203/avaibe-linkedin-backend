@@ -3,6 +3,72 @@
 Confirmed decisions, newest first. Add one here when the product owner decides something that shapes the code. A
 decision marked **owner** is changed only by the product owner.
 
+
+## 2026-12-30: Targeted posts by follower country
+
+Reviewers asked for audience targeting. LinkedIn's Posts API takes a target for organic company page posts
+(`distribution.targetEntities`) and refuses one whose audience is 300 members or fewer. A post can now be targeted to
+the page's followers in chosen countries. The choices are the follower countries from the last LinkedIn sync, matched to
+LinkedIn's geo ids already stored by the sync, so no new LinkedIn calls and no country list in the code; a name that
+matches two ids is left out. The editor shows how many followers that is and warns under 300. Other facets (industry,
+seniority, job function) can follow the same way. Posts made by hand show the target so the poster sets it on LinkedIn.
+
+## 2026-12-30: Image posts can hold up to 20 images
+
+Reviewers asked for posts with several pictures. LinkedIn's swipeable "carousel" for company pages is a document (PDF)
+post, which stays a by-hand format; a multi-image post (a grid of 2 to 20 pictures) is a different post that the Posts
+API accepts for company pages. So an image post now holds 1 to 20 images (`planned_posts.images`, replacing the single
+image_file / image_alt pair): one posts as before, 2 or more as `content.multiImage`. Images are set in one request
+(kept, new, order, alt text), so the editor never leaves a half-changed post. LinkedIn tracks both as image posts.
+
+## 2026-12-30: Content ideas build on current news
+
+Reviewer feedback: Content and Brand ideas were general topics; only News showed what is happening. The idea run now
+gets the News sources' current stories (`news_brief.for_ideas`: 20 stories, every topic in turn, target countries
+first, no world headlines, no AI cost) and must build at least two post ideas on one, naming the outlet and listing it
+in `sources`. Only stories really in that list are kept (links matched ignoring www, slash and query); when the free
+model leaves sources out, the story is found by the words of the idea's title and evidence (5+ telling words shared;
+measured: real matches 5-14, others at most 3). A post idea without its draft fails the schema check, so the model is
+asked once to send it (the free model left drafts out in about half the runs with the longer prompt). Cards show
+"In the news" and the linked story.
+## 2026-12-29: Trend research reads LinkedIn's own changes and the company's market first
+
+With the free AI service (no web search) trend ideas come from the News sources (`apps/ai/services/news_brief.py`).
+They now: read Social Media Today's LinkedIn feed and put up to 6 articles about LinkedIn itself first (from the
+publisher feeds only: news API results that merely mention LinkedIn were off-topic); read each topic from the target
+countries first (their feeds and what the news APIs already saved, no extra quota), then worldwide, ranking articles
+that name the market (country, cities, `news_names`) first; and leave world headlines out. The AI also gets the
+page's rising topics (median reach up 20%+ in the last 30 days, 2+ posts each window), at most two LinkedIn ideas,
+and every idea must be for the company page (not personal or leadership profiles). An idea whose sources are all
+invented is dropped. LinkedIn has no trending-topics API and reading the feed would be scraping, so "LinkedIn trends"
+means LinkedIn's platform news plus the page's own numbers.
+
+On every topic, publisher feed articles now get the places first (all but 15 of 60); news API keyword results fill
+the rest. Before, newer API hits (stories that only mention a word) pushed the feeds out entirely.
+
+## 2026-12-29: Best time, format and topic live on Content's post ideas, not as Posting cards
+
+Cards like "Schedule posts on Friday 2-4 PM", "Use more article posts" and "More posts on <topic>" only reported a
+finding; the Content tab's AI post ideas already act on the same numbers. These three are now "levers"
+(`rules.build()["levers"]`, 10%+ over the typical post): the AI gets them and gives each post idea a format and topic,
+each idea shows which levers it follows with their numbers, and Create post opens with the next best slot, the format
+and the topic filled in. Posting keeps only habit advice that no single post covers (how often, a topic to rethink,
+reliance on one format, a posting-time test, a drop in reach). A drop in reach now needs 5+ posts in each 30-day
+window (one weak post used to set it off as High priority). The "Performance data" tag and "% supporting posts" chip
+were dropped from the cards.
+
+## 2026-12-29: Suggestions move to Tracking by themselves
+
+Implemented / Later / Not implementing on every card was too much work. The app now sees most of it
+(`apps/recommendations/services/detect.py`): an AI post idea is done when a post is saved from it in Create post; any data-driven suggestion that
+stops appearing was resolved (checklist ticked, leads updated, gap closed). AI ideas never count as resolved just by
+disappearing (a new run replaces them). The rest (page set-up, brand, outreach, SEO ideas) have a filled Mark as done
+button. Every card has a bin icon to remove one that doesn't apply (with Undo; kept in Tracking as Removed). Later and
+the "Not for us" wording were dropped from the screens. Page set-up items, once marked, stay closed for good (they no longer come back
+after 90 days); "Post this week" still returns whenever the page goes quiet. A post saved from a brand trend idea
+moves it too. Tracking says what the app saw; the team still judges whether
+it worked.
+
 ## 2026-12-24: The AI writes like each company, from its own settings
 
 Each company's posts should sound like its own, not like the prompts' authors. Brand & audience adds "Always" (rules

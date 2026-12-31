@@ -316,15 +316,33 @@ class SuggestionEvidenceTests(TestCase):
 
         return {s["id"]: s for s in suggestions.build(analytics.load_posts(self.acc.id))["suggestions"]}
 
+    def _levers(self):
+        from apps.recommendations.services import rules as suggestions
+
+        return suggestions.build(analytics.load_posts(self.acc.id))["levers"]
+
+    def test_next_slot_start_is_ahead(self):
+        from datetime import datetime
+
+        from common.timeutil import next_slot_start, now_utc
+
+        at = datetime.fromisoformat(next_slot_start("Friday", "2-4 PM"))
+        self.assertEqual((at.strftime("%A"), at.hour), ("Friday", 14))
+        self.assertGreater(at, now_utc())
+        self.assertIsNone(next_slot_start("Friday", "No such slot"))
+        skipped = datetime.fromisoformat(next_slot_start("Friday", "2-4 PM", skip=lambda d: d == at.date()))
+        self.assertEqual((skipped - at).days, 7)  # a holiday on that Friday: the one after
+
     def test_no_format_winner_before_the_baseline(self):
         for i in range(3):
             self._add(40 + i, "image", 1000)
             self._add(50 + i, "text", 200)
-        self.assertNotIn("format", self._ids())  # 6 posts: under the 8-post baseline
+        self.assertIsNone(self._levers()["format"])  # 6 posts: under the 8-post baseline
 
         for i in range(6):
             self._add(60 + i, "text", 200)
-        self.assertIn("format", self._ids())
+        self.assertEqual(self._levers()["format"]["format"], "image")
+        self.assertNotIn("format", self._ids())  # a lever for Content's post ideas, not a card of its own
 
     def test_high_confidence_needs_ten_posts(self):
         from apps.recommendations.services.rules import _confidence
@@ -334,8 +352,38 @@ class SuggestionEvidenceTests(TestCase):
 
     def test_drop_in_reach_shows_its_numbers(self):
         for i in range(4):
-            self._add(35 + i * 5, "text", 1000)
-            self._add(10 + i * 5, "text", 400)
+            self._add(36 + i * 4, "text", 1000)
+            self._add(8 + i * 4, "text", 400)
+        self.assertNotIn("decline", self._ids())  # 4 posts a window: too few to call it a drop
+        self._add(52, "text", 1000)
+        self._add(24, "text", 400)
         why = " ".join(self._ids()["decline"]["why"])
-        self.assertIn("median 400 impressions per post across 4 posts", why)
-        self.assertIn("1,000 across 4 posts (-60%)", why)
+        self.assertIn("median 400 impressions per post across 5 posts", why)
+        self.assertIn("1,000 across 5 posts (-60%)", why)
+
+
+class RisingTopicsTests(TestCase):
+    """What the page's audience is warming to: a topic's median reach in the last 30 days against the 30 before."""
+
+    def test_a_topic_whose_reach_climbs_is_rising(self):
+        from datetime import timedelta
+
+        from apps.analytics.services import reports
+        from common.timeutil import now_utc
+
+        acc = make_account(name="Page", kind="company")
+
+        def add(days_ago, topic, impressions):
+            p = Post.objects.create(account=acc, published_at=now_utc() - timedelta(days=days_ago), format="text", caption="Post", topic=topic)
+            Snapshot.objects.create(post=p, checkpoint="7d", captured_at=p.published_at + timedelta(days=7), impressions=impressions)
+
+        for d in (10, 20):
+            add(d, "AI", 300)
+            add(d, "Fees", 100)
+        for d in (40, 50):
+            add(d, "AI", 150)
+            add(d, "Fees", 100)
+        add(12, "Events", 900)  # one post: too few to call it rising
+        add(45, "Events", 100)
+        rising = reports.rising_topics(analytics.load_posts(acc.id), "7d")
+        self.assertEqual(rising, [{"topic": "AI", "posts": 2, "median_impressions": 300, "before": 150, "change": "+100%"}])

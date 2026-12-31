@@ -487,6 +487,7 @@ def post_detail(request, urn: str):
 
 
 _created: list[dict] = []  # posts made through the mock (Post now), kept in memory only
+_image_count = [0]  # images uploaded through the mock, so each gets its own urn
 
 
 def create_post(request, caller, w):
@@ -498,6 +499,9 @@ def create_post(request, caller, w):
     for field in ("author", "commentary", "visibility", "distribution", "lifecycleState"):
         if field not in body:
             return error(422, "FIELD_MISSING", f"/{field} is required")
+    multi = (body.get("content") or {}).get("multiImage")
+    if multi is not None and not 2 <= len(multi.get("images") or []) <= 20:
+        return error(422, "INVALID_VALUE", "/content/multiImage/images must hold 2 to 20 images")
     urn = f"urn:li:share:{7300000000000000000 + len(_created) + 1}"
     _created.append({"id": urn, **body})
     r = JsonResponse({}, status=201)
@@ -513,7 +517,8 @@ def images(request):
         return err
     if request.method != "POST" or request.GET.get("action") != "initializeUpload":
         return error(400, "INVALID_PARAM", "Unsupported action")
-    n = len(_created) + 1
+    _image_count[0] += 1
+    n = _image_count[0]
     return JsonResponse(
         {
             "value": {

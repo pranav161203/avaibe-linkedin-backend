@@ -52,6 +52,8 @@ class SuggestionRecord(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", db_column="decided_by"
     )
     before = models.JSONField(default=dict, blank=True)
+    # How the app saw it was done, when nobody marked it (apps/recommendations/services/detect.py); empty = marked by hand
+    how = models.CharField(max_length=200, blank=True, default="")
     verdict = models.CharField(max_length=20, null=True, blank=True)
     note = models.CharField(max_length=500, blank=True, default="")
     verdict_by = models.ForeignKey(
@@ -66,3 +68,26 @@ class SuggestionRecord(models.Model):
 
     def __str__(self) -> str:
         return f"{self.account_id} · {self.key} · {self.status}"
+
+
+class SuggestionSeen(models.Model):
+    """A data-driven suggestion while it is on the Suggestions page: when it first and last appeared. Lets the app see a
+    suggestion followed since it appeared, or one that stopped appearing because the gap was closed
+    (apps/recommendations/services/detect.py). Removed once the suggestion goes.
+
+    key: the suggestion's "rule:<id>", without the lead ids a lead rule carries (see detect.base_key).
+    """
+
+    account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="suggestions_seen")
+    key = models.CharField(max_length=120)
+    title = models.CharField(max_length=300)
+    area = models.CharField(max_length=30, blank=True, default="")
+    first_seen = models.DateTimeField()
+    last_seen = models.DateTimeField()
+
+    class Meta:
+        db_table = "suggestions_seen"
+        constraints = [models.UniqueConstraint(fields=["account", "key"], name="uniq_seen_account_key")]
+
+    def __str__(self) -> str:
+        return f"{self.account_id} · {self.key}"

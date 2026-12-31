@@ -6,7 +6,8 @@ planned time; see apps/publishing/services.py) or on LinkedIn by hand and marked
     scheduled posting is turned off until then.
     "Mark as posted" (with the LinkedIn link) records it as a tracked post in Data, under the draft's own ID.
 
-Files: an image (image posts), or a carousel PDF / video kept for review before posting. They live in UPLOAD_DIR
+Files: 1 to 20 images (image posts; 2 or more make a multi-image post), or a carousel PDF / video kept for review
+before posting. They live in UPLOAD_DIR
 under a random name; the row keeps the name.
 """
 
@@ -15,7 +16,7 @@ import uuid
 from datetime import datetime
 
 from common.conf import UPLOAD_DIR
-from common.constants.publishing import PLANNED_FORMATS
+from common.constants.publishing import MAX_POST_IMAGES, PLANNED_FORMATS
 from common.text import normalise_hashtags
 from common.timeutil import as_utc, now_utc
 from core.models import PlannedPost, Post
@@ -67,7 +68,8 @@ def _require_editable(p: PlannedPost, what: str = "edited") -> None:
 
 
 def delete(p: PlannedPost) -> None:
-    _remove_file(p.image_file)
+    for i in p.images:
+        _remove_file(i["file"])
     _remove_file(p.media_file)
     p.delete()
 
@@ -77,9 +79,10 @@ def update(p: PlannedPost, fields: dict) -> PlannedPost:
     for k, v in fields.items():
         setattr(p, k, v)
     # Files that don't belong to the new format are removed, so they can't be posted by mistake
-    if p.format != "image" and p.image_file:
-        _remove_file(p.image_file)
-        p.image_file = None
+    if p.format != "image" and p.images:
+        for i in p.images:
+            _remove_file(i["file"])
+        p.images = []
     if p.format not in MEDIA_RULES and p.media_file:
         _remove_file(p.media_file)
         p.media_file = p.media_name = None
@@ -103,18 +106,36 @@ def _store(upload, rule) -> str:
     return name
 
 
-def set_image(p: PlannedPost, upload, remove: bool = False) -> PlannedPost:
-    """Attach (or replace) the image, or remove it."""
+def set_images(p: PlannedPost, layout: list[dict], uploads: list) -> PlannedPost:
+    """Set the post's images in one step. `layout` is the new list in posting order, each entry {"keep": a stored
+    image's name} or {"new": index into `uploads`}, with its "alt" text. Stored images left out are removed."""
     if p.status not in EDITABLE:
-        raise PlannerError("Withdraw approval before changing the image")
+        raise PlannerError("Withdraw approval before changing the images")
     _require_editable(p)
-    if not remove and p.format != "image":
+    if layout and p.format != "image":
         raise PlannerError("Images can only be added to image posts", status=400)
-    if not remove and upload is None:
-        raise PlannerError("Attach an image", status=422)
-    name = None if remove else _store(upload, IMAGE_RULE)
-    _remove_file(p.image_file)
-    p.image_file = name
+    if len(layout) > MAX_POST_IMAGES:
+        raise PlannerError(f"A post can have at most {MAX_POST_IMAGES} images", status=400)
+    stored = {i["file"] for i in p.images}
+    picked = [e["new"] for e in layout if "new" in e]
+    if any(e["keep"] not in stored for e in layout if "keep" in e):
+        raise PlannerError("The images changed meanwhile. Reload the page and try again.")
+    if len(set(picked)) != len(picked) or any(k >= len(uploads) for k in picked):
+        raise PlannerError("Attach each new image once", status=422)
+    names: dict[int, str] = {}
+    try:
+        for k in picked:
+            names[k] = _store(uploads[k], IMAGE_RULE)
+    except PlannerError:
+        for name in names.values():
+            _remove_file(name)
+        raise
+    images = [{"file": e["keep"] if "keep" in e else names[e["new"]], "alt": e.get("alt") or None} for e in layout]
+    if images == p.images:
+        return p
+    for name in stored - {i["file"] for i in images}:
+        _remove_file(name)
+    p.images = images
     _back_to_draft(p)
     p.save()
     return p
