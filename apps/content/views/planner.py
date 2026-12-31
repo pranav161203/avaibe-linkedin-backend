@@ -62,7 +62,9 @@ def planned(request):
 
     account_id = int_param(request, "account_id", required=True)
     check_account(user, account_id)
-    rows = sorted(PlannedPost.objects.filter(account_id=account_id), key=planner.sort_key)
+    # A post deleted on LinkedIn (found by a sync) leaves the queue, as it is hidden everywhere else
+    rows = PlannedPost.objects.filter(account_id=account_id).exclude(post__deleted_on_linkedin_at__isnull=False)
+    rows = sorted(rows, key=planner.sort_key)
     return Response(PlannedPostSerializer(rows, many=True).data)
 
 

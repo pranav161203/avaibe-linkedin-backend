@@ -105,6 +105,13 @@ class PlannedFormatTests(TestCase):
             post = Post.objects.get(linkedin_post_id="7526958329584267264")
             self.assertEqual((post.format, post.post_url), ("poll", "https://www.linkedin.com/feed/update/urn:li:activity:7526958329584267264"))
 
+            # Deleted on LinkedIn (a sync marks the post): it leaves the queue too
+            listed = lambda: [p["id"] for p in self.client.get(f"/api/v1/planner?account_id={self.acc.id}").json()]  # noqa: E731
+            self.assertIn(poll["id"], listed())
+            Post.objects.filter(id=post.id).update(deleted_on_linkedin_at=post.published_at)
+            self.assertNotIn(poll["id"], listed())
+            self.assertIn(self._create(format="text").json()["id"], listed())  # drafts with no post stay
+
             # Article maps to the tracking format "newsletter"; a link already tracked is reused, not duplicated
             art = self._create(format="article", details={"title": "Gulf brief", "link": "https://avaibe.com/blog/x"}).json()
             self.client.post(f"/api/v1/planner/{art['id']}/approve")

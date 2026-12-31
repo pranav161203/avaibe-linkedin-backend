@@ -32,7 +32,13 @@ ATOM = b"""<?xml version="1.0" encoding="utf-8"?>
 <updated>2026-12-14T08:30:00Z</updated><summary>Patterns.</summary></entry></feed>"""
 
 
-def _article(title, url, published="2026-12-15T10:00:00+00:00", provider="rss", summary="", image=None):
+def _ago(days: float) -> str:
+    """A publication time this many days back: merging drops stories older than NEWS_MAX_AGE_DAYS, so fixed dates expire."""
+    return (now_utc() - timedelta(days=days)).isoformat()
+
+
+def _article(title, url, published="default", provider="rss", summary="", image=None):
+    published = _ago(16) if published == "default" else published
     return {"title": title, "url": url, "source": "Test", "published_at": published, "summary": summary, "image": image, "provider": provider}
 
 
@@ -126,11 +132,11 @@ class MergingTests(SimpleTestCase):
     def test_copies_of_a_story_are_shown_once_and_newest_comes_first(self):
         merged = news._merge(
             [
-                _article("Old story", "https://x.example/old", "2026-12-01T10:00:00+00:00"),
+                _article("Old story", "https://x.example/old", _ago(29)),
                 _article("Big launch today", "https://www.x.example/launch/?utm_source=a", provider="rss"),
                 _article("Big launch today!", "https://other.example/copy", provider="newsdata", summary="More detail"),
                 _article("Undated", "https://x.example/undated", None),
-                _article("Newest", "https://x.example/new", "2026-12-16T09:00:00+00:00"),
+                _article("Newest", "https://x.example/new", _ago(1)),
             ]
         )
         self.assertEqual([a["title"] for a in merged][:3], ["Newest", "Big launch today!", "Old story"])
@@ -138,8 +144,8 @@ class MergingTests(SimpleTestCase):
         self.assertEqual(sum("launch" in a["title"].lower() for a in merged), 1)  # the copy with a summary wins
 
     def test_feed_articles_are_not_crowded_out_by_newer_api_results(self):
-        older_feed = [_article(f"Feed {i}", f"https://f.example/{i}", f"2026-12-1{i}T10:00:00+00:00") for i in range(3)]
-        newer_api = [_article(f"API {i}", f"https://a.example/{i}", f"2026-12-2{i}T10:00:00+00:00", provider="gnews") for i in range(5)]
+        older_feed = [_article(f"Feed {i}", f"https://f.example/{i}", _ago(20 - i)) for i in range(3)]
+        newer_api = [_article(f"API {i}", f"https://a.example/{i}", _ago(10 - i), provider="gnews") for i in range(5)]
         with mock.patch("apps.news.services.NEWS_MAX_ARTICLES", 4), mock.patch("apps.news.services.NEWS_API_RESERVED", 1):
             merged = news._merge(newer_api + older_feed)
         self.assertEqual([a["title"] for a in merged], ["API 4", "Feed 2", "Feed 1", "Feed 0"])  # newest first still

@@ -112,7 +112,7 @@ in the same commit as a route change.
 | PUT | `/api/v1/posts/<post_id>/audience` | signed in | A post's audience breakdown |
 | GET | `/api/v1/calendar` | signed in | Calendar for a date range: posts, planned posts, holidays, events, best times |
 | GET | `/api/v1/calendar/items` | signed in | Calendar items only |
-| GET, POST | `/api/v1/planner` | signed in | The publishing queue; add a planned post (optional `suggestion_key`: the AI idea it came from, which then moves to Tracking; optional `target_geos`: codes from target-countries, so the post shows in the feed only to followers there. Planned posts carry `target_geos: [{"code", "name"}]`) |
+| GET, POST | `/api/v1/planner` | signed in | The publishing queue (posts a sync found deleted on LinkedIn are left out); add a planned post (optional `suggestion_key`: the AI idea it came from, which then moves to Tracking; optional `target_geos`: codes from target-countries, so the post shows in the feed only to followers there. Planned posts carry `target_geos: [{"code", "name"}]`) |
 | GET | `/api/v1/planner/import/template` | signed in | The Excel plan template |
 | POST | `/api/v1/planner/import` | signed in | Import a plan from Excel |
 | PUT, DELETE | `/api/v1/planner/<planned_id>` | signed in | Edit or delete a planned post |
