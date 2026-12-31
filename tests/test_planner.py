@@ -3,6 +3,8 @@
 import io
 
 import openpyxl
+from django.core.signals import request_finished
+from django.db import close_old_connections
 from django.test import TestCase
 from rest_framework.test import APIClient
 
@@ -154,7 +156,13 @@ class PlannedImagesTests(TestCase):
             self.assertTrue(second["id"].endswith(".jpg"))
             got = self.client.get(f"/api/v1/planner/{pid}/images/{first['id']}")
             self.assertEqual((got.status_code, b"".join(got.streaming_content)), (200, b"\x89PNG-a.png"))
-            got.close()
+            # Close the file (Windows can't delete an open one) without the request_finished signal closing the
+            # database connection, as Django's test client does
+            request_finished.disconnect(close_old_connections)
+            try:
+                got.close()
+            finally:
+                request_finished.connect(close_old_connections)
 
             # Approved, then reordered with a new alt text: back to draft, the order and text are kept
             self.client.post(f"/api/v1/planner/{pid}/approve", {"now": True}, format="json")
